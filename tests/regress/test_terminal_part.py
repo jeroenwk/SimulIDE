@@ -2,9 +2,9 @@
 
 A Terminal is one pin and a small open circle with its name (Text) beside it; it is only a
 drawing. The name stays upright and on the side away from the pin at every rotation, and
-survives save and load. A source (generator, supply) wired to a Terminal, even through a
+survives save and load. A signal source (generator, clock) wired to a Terminal, even through a
 junction, is test gear: InstrumentView hides it and its wire with the instruments, while a
-part between two terminals (the circuit itself) stays.
+part between two terminals (the circuit itself) and a supply on a supply terminal stay.
 """
 
 import os
@@ -47,12 +47,15 @@ def test(sim):
     sim.cli("wire", "add", "C1.rPin", "G1.Gnd")
     sim.cli("wire", "add", "C1.lPin", "TOUT.Pin0")
     sim.cli("wire", "add", "SIG.outnod", "TIN.Pin0")
+    sim.cli("comp", "add", "Terminal", "--label", "TV", "--at", "48,-64", "--rot", "270", "Text=+15V")
+    sim.cli("comp", "add", "Rail", "--label", "VCC", "--at", "48,-112", "Voltage=15")
+    sim.cli("wire", "add", "VCC.outnod", "TV.Pin0")
     hidden = lambda lab: 1 if sim.cli("comp", "get", lab).get("hidden") else 0
     sim.cli("settings", "set", "instruments", "false")
     try:
         sim.check("instruments hidden: generator on a terminal hidden (1)", hidden("SIG"), 1, absolute=0.5)
-        for lab in ("R1", "C1", "G1", "TIN", "TOUT"):
-            sim.check("instruments hidden: %s (the circuit) stays (0)" % lab, hidden(lab), 0, absolute=0.5)
+        for lab in ("R1", "C1", "G1", "TIN", "TOUT", "VCC", "TV"):
+            sim.check("instruments hidden: %s (the circuit, a supply) stays (0)" % lab, hidden(lab), 0, absolute=0.5)
     finally:
         sim.cli("settings", "set", "instruments", "true")
     sim.check("instruments shown: generator shown (0)", hidden("SIG"), 0, absolute=0.5)
