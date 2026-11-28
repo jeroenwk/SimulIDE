@@ -305,6 +305,14 @@ void CliApi::exec( const QJsonObject& req, std::function<void(QJsonObject)> done
         done( makeReply( false, QJsonValue(), err, {} ) );
         return;
     }
+    // --help on any command: its usage, never a run of it (scope data --help printed a channel's
+    // samples, create-circuit #873)
+    if( ctx.opts.contains("help") )
+    {
+        const CliCommand& h = m_cmds[cmd];
+        done( makeReply( true, QJsonObject{ {"command",h.name}, {"usage",h.usage}, {"help",h.help} }, "", {} ) );
+        return;
+    }
     // name=value words reach only the commands that read them; anywhere else they were dropped
     // without a word (scope set SC InputImped=1G, create-circuit #266)
     static const QStringList takesSets = {"comp add","comp set","settings set","editor compiler","serial send","parts set"};

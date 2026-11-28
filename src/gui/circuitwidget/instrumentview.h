@@ -21,9 +21,9 @@ class InstrumentView
         // in series, and hiding them would leave a gap in the drawing
         static bool isInstrument( Component* comp );
 
-        // Test gear: a part (a generator, a supply, a load) wired only to Terminals, and maybe
-        // to grounds: the stimulus of a sub-circuit, not part of its drawing. Hidden with the
-        // instruments, with its wires
+        // Test gear: a signal source (a generator, a clock, noise) wired to a Terminal, through
+        // junctions only: the stimulus of a sub-circuit, not part of its drawing. Hidden with the
+        // instruments, with its wires. Supplies stay: a rail on a supply terminal is drawn
         static bool isTestGear( Component* comp );
 
         void apply() { apply( m_shown ); } // Show or hide every instrument, lead, lead tunnel and junction dot

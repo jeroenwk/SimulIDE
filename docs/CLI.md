@@ -85,7 +85,7 @@ simulide cli [options] -                  Run commands from stdin
 ## Commands
 
 `simulide cli help` lists every command and `simulide cli help <command>`
-shows one.
+shows one; `--help` after any command does the same and never runs it.
 
 ### Circuit
 
@@ -109,7 +109,7 @@ Commands that would throw away unsaved changes refuse unless you pass `--discard
 | `lib list [--search TEXT] [--category CAT]` | Everything that can be added: built-in parts, MCUs, ICs, boards |
 | `lib select <name>` / `lib select --none` | Select a category or component in the component list (expands and scrolls to it), or clear it; `capture window library` grabs the list |
 | `comp add <name> [--at x,y] [--label L] [--rot DEG] [prop=value ...]` | Add a part. Prints its uid and where each pin is (`pos` x,y, the `side` it points to, and `hidden: true` for a pin the part does not draw in its current mode, e.g. a WaveGen's `gndnod` unless Bipolar) |
-| `comp list [--type TYPE]` | Components in the circuit: uid, type, label, pos, `rotation` (when not 0), `hflip` / `vflip` (true when flipped), outline and labels, `badge` (the state badge's rect while it is shown: placed where no wire runs), and `hidden` (true while instruments are hidden and the part is one, or test gear on a Terminal) |
+| `comp list [--type TYPE]` | Components in the circuit: uid, type, label, pos, `rotation` (when not 0), `hflip` / `vflip` (true when flipped), outline and labels, `badge` (the state badge's rect while it is shown: placed where no wire runs), and `hidden` (true while instruments are hidden and the part is one, or test gear on a Terminal: a generator, clock or noise source; supplies stay) |
 | `comp get <comp> [--all]` | Properties (with units, or the allowed options for choice properties) and pins (with position, connections, and voltages while running). `--all` adds hidden properties, marked `hidden` |
 | `comp set <comp> prop=value ...` | Change properties. `label=` renames. `idLabPos=dx,dy` / `valLabPos=dx,dy` move the name / value label (offset of its top-left corner from the part's position; switches the part's labels to manual placement). A choice property takes one of the options `comp get` lists, matched without case and stored as listed (`Wave_Type=triangle` sets `Triangle`), or its index; anything else is refused with the options (`comp add` too). When the part stores another value than asked (a setter that clamps: Battery `Voltage=-9` stores 1e-12 V), the reply has a `note` with both (`comp add` too). Undoable |
 | `comp move <comp> <x,y>` | Move (snapped to the grid) |
@@ -421,7 +421,7 @@ The Parts pane (specs/parts-pane.md): a bottom tab after Scripts with one row pe
 | `messages [--last N] [--grep TEXT]` | Text of the Messages pane, one line per entry (`lines`, `count`). Debug logs are only in it with `logVerbose` on |
 | `log [--since T] [--kind part\|cap] [--comp C] [--last N]` | Event log of the run, as in Messages: part state changes and charge events of capacitors with Log charge on (time, approx, comp, kind, level, text, shown) |
 | `status <comp> [--last N]` | States a part reports with `component.setStatus`: now, and every change since the start with its simulated time (block, text, level `off`/`on`/`wait`/`fault`), oldest first. Restart times and blink rates come straight from it |
-| `scope data <comp> [--ch N] [--last TIME] [--max N]` | Oscilloscope or logic analyzer samples as `[time_s, value]`, oldest first; a value holds until the next sample. Each channel gives its `oldest` sample time; the oscilloscope gives `sampleSlot`, the resolution (one sample per time/div / 5000, the last change in it). Over `--max` (default 2000; 0 = all) the span is cut into `--max`/4 buckets, the same for every channel, each giving its first, lowest, highest and last sample at their own instants (peaks and edges kept), and the reply has `thinned` |
+| `scope data <comp> [--ch N] [--last TIME \| --from TIME --to TIME] [--max N]` | Oscilloscope or logic analyzer samples as `[time_s, value]`, oldest first; `--last` keeps the end of the run, `--from` / `--to` (simulation times, either alone) a window; an unknown option is refused; a value holds until the next sample. Each channel gives its `oldest` sample time; the oscilloscope gives `sampleSlot`, the resolution (one sample per time/div / 5000, the last change in it). Over `--max` (default 2000; 0 = all) the span is cut into `--max`/4 buckets, the same for every channel, each giving its first, lowest, highest and last sample at their own instants (peaks and edges kept), and the reply has `thinned` |
 | `scope get <comp>` | Display settings: time/div, trigger, trigger level, auto-scale, and per channel volts/div and positions; for the oscilloscope also `sampleSlot` (time/div / 5000) and `historyMin` (BufferSize slots: at least that much history) |
 | `scope set <comp> [--timediv T] [--trigger CH\|none] [--triglevel V\|auto] [--voltdiv V\|a,b,c,d] [--voltpos ...] [--timepos ...] [--ch CH] [--autoscale CH\|none]` | Change display settings, as in the Expand panel |
 

@@ -694,8 +694,9 @@ void CliApi::registerMeasure()
         return scopeSettings( plot );
     });
 
-    add("scope data", "scope data <comp> [--ch N] [--last TIME] [--max N]",
+    add("scope data", "scope data <comp> [--ch N] [--last TIME | --from TIME --to TIME] [--max N]",
         "Samples captured by an oscilloscope or logic analyzer: [time_s, value] per channel (a value holds until the next sample). "
+        "--last keeps the end of the run; --from and --to (simulation times, either one alone) keep that window. "
         "Over --max (default 2000) the span is cut into --max/4 buckets, the same for every channel, each giving its first, lowest, highest and last sample.",
         []( CliCtx& c ) -> QJsonValue
     {
@@ -703,6 +704,13 @@ void CliApi::registerMeasure()
         PlotBase* plot = dynamic_cast<PlotBase*>( comp );
         if( !plot ) throw CliError( comp->getUid()+" is not an oscilloscope or logic analyzer");
 
+        // An option this command does not know was ignored: --from 0 --last 2.5ms gave the end of
+        // the run (create-circuit #873)
+        for( QString k : c.opts.keys() )
+            if( k != "ch" && k != "last" && k != "max" && k != "from" && k != "to" )
+                throw CliError("scope data has no --"+k+" (valid: --ch, --last, --from, --to, --max)");
+        if( c.has("last") && ( c.has("from") || c.has("to") ) )
+            throw CliError("scope data: --last is the end of the run; give a window with --from and --to instead");
         int onlyCh = c.has("ch") ? (int)Cli::parseNum( c.opt("ch"), "--ch") : -1;
         int maxPts = c.has("max") ? (int)Cli::parseNum( c.opt("max"), "--max") : 2000;
         uint64_t now = Simulator::self()->isRunning() ? Simulator::self()->circTime() : 0;
@@ -710,6 +718,13 @@ void CliApi::registerMeasure()
         if( c.has("last") ){
             uint64_t span = Cli::parseTime( c.opt("last") );
             from = ( now > span ) ? now-span : 0;
+        }
+        if( c.has("from") ) from = Cli::parseTime( c.opt("from") );
+        uint64_t upTo = now;                              // 0: no end
+        if( c.has("to") ){
+            uint64_t to = Cli::parseTime( c.opt("to") );
+            if( to <= from ) throw CliError("scope data: --to must be later than --from");
+            if( !upTo || to < upTo ) upTo = to;
         }
         // Every channel's samples in the window, oldest first
         struct Chan { int ch; DataChannel* dc; QVector<double> vals; QVector<uint64_t> times; QVector<int> order; };
@@ -726,7 +741,7 @@ void CliApi::registerMeasure()
             int newest = dc->bufferIndex();
             for( int j=1; j<=size; ++j ){
                 int i = ( newest+j ) % size;
-                if( k.times[i] == 0 || k.times[i] < from || ( now && k.times[i] > now ) ) continue;
+                if( k.times[i] == 0 || k.times[i] < from || ( upTo && k.times[i] > upTo ) ) continue;
                 k.order.append( i );
             }
             if( !k.order.isEmpty() ){

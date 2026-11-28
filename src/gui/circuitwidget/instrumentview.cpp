@@ -75,9 +75,9 @@ static bool reachesTerminal( Pin* pin )
 
 bool InstrumentView::isTestGear( Component* comp )
 {
-    // Only sources: a part between two terminals (a resistor, a filter) is the circuit itself
-    static const QSet<QString> sources{ "WaveGen", "FixedVolt", "VoltSource", "CurrSource", "Battery",
-                                        "Clock", "Rail", "NoiseSource" };
+    // Only signal sources: a part between two terminals (a resistor, a filter) is the circuit
+    // itself, and a supply (a rail, a battery) on a supply terminal stays in the drawing
+    static const QSet<QString> sources{ "WaveGen", "Clock", "NoiseSource" };
     if( !comp || !sources.contains( comp->itemType() ) ) return false;
     for( Pin* pin : comp->getPins() )
         if( pin && pin->connector() && reachesTerminal( pin ) ) return true;
