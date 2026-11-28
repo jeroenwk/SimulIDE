@@ -211,6 +211,7 @@ QJsonObject compJson( Component* c, bool detail, bool all )
     if( c->rotation() != 0 ) o["rotation"] = c->rotation();
     if( c->hflip() < 0 ) o["hflip"] = true;   // Flipped (comp flip h / v): the text direction
     if( c->vflip() < 0 ) o["vflip"] = true;   // of its labels depends on it (create-circuit #671)
+    if( !c->isVisible() && c->parentItem() == nullptr ) o["hidden"] = true;   // Instruments hidden (InstrumentView)
     addGeometry( o, c );
     if( StatusBadge* b = StatusBadge::of( c ) ){   // The state badge while running (create-circuit #747)
         QRectF r = b->pillsRect();
