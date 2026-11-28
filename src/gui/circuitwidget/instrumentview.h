@@ -21,13 +21,19 @@ class InstrumentView
         // in series, and hiding them would leave a gap in the drawing
         static bool isInstrument( Component* comp );
 
+        // Test gear: a part (a generator, a supply, a load) wired only to Terminals, and maybe
+        // to grounds: the stimulus of a sub-circuit, not part of its drawing. Hidden with the
+        // instruments, with its wires
+        static bool isTestGear( Component* comp );
+
         void apply() { apply( m_shown ); } // Show or hide every instrument, lead, lead tunnel and junction dot
         void apply( bool shown );          // Same, without changing the setting (image export)
 
     private:
         InstrumentView();
 
-        static bool onlyLeads( Component* comp );   // Ground or rail wired only to leads
+        static bool onlyLeads( Component* comp );   // Ground or rail wired only to leads or test gear
+        static bool gearWire( class Connector* con ); // A wire with test gear at one end
 
         bool m_shown;
 };

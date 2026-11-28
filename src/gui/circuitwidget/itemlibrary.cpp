@@ -95,6 +95,7 @@
 #include "potentiometer.h"
 #include "push.h"
 #include "rail.h"
+#include "terminal.h"
 #include "rectangle.h"
 #include "relay.h"
 #include "rotaryswitch.h"
@@ -325,6 +326,7 @@ void ItemLibrary::loadItems()
     addItem( new LibraryItem( QObject::tr("Connectors"), "", "","Connectors", NULL ) );
     addItem( Bus::libraryItem() );
     addItem( Tunnel::libraryItem() );
+    addItem( Terminal::libraryItem() );
     addItem( Socket::libraryItem() );
     addItem( Header::libraryItem() );
     // Graphical
