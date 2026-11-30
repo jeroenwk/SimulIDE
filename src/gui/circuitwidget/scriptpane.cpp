@@ -4,6 +4,8 @@
  ***( see copyright.txt file at root folder )*******************************/
 
 #include <QComboBox>
+#include <QCheckBox>
+#include <QRegularExpression>
 #include <QLineEdit>
 #include <QToolButton>
 #include <QPushButton>
@@ -64,6 +66,7 @@ ScriptPane::ScriptPane( QWidget* parent )
     m_args->setPlaceholderText( tr("arguments, e.g. --fast") );
     m_args->setToolTip( tr("Command line arguments for the script") );
     connect( m_args, &QLineEdit::returnPressed, [this](){ if( !running() ) m_runButton->click(); } );
+    connect( m_args, &QLineEdit::textEdited, [this]( const QString& ){ argsToChoices(); } );
 
     m_runButton = new QPushButton( tr("Run"), this );
     m_runButton->setToolTip( tr("Run the script with python3; it drives this window") );
@@ -92,6 +95,11 @@ ScriptPane::ScriptPane( QWidget* parent )
     bar->addSpacing( 8 );                    // Status text clear of the buttons
     bar->addWidget( m_state );
 
+    m_choiceRow = new QWidget( this );       // "# simulide-choices": one check box each
+    m_choiceBar = new QHBoxLayout( m_choiceRow );
+    m_choiceBar->setContentsMargins( 4, 0, 4, 3 );
+    m_choiceRow->hide();
+
     m_desc = new QPlainTextEdit( this );
     m_desc->setReadOnly( true );
     m_desc->setPlaceholderText( tr("The script's description (its docstring) shows here.") );
@@ -110,6 +118,7 @@ ScriptPane::ScriptPane( QWidget* parent )
     layout->setContentsMargins( 0, 0, 0, 0 );
     layout->setSpacing( 0 );
     layout->addLayout( bar );
+    layout->addWidget( m_choiceRow );
     layout->addWidget( split, 1 );           // The panes take the extra height, the bar stays at the top
 
     QTimer* tick = new QTimer( this );       // Elapsed time while running
@@ -155,7 +164,7 @@ QString ScriptPane::describe( const QString &file )
         if( t.startsWith("#") )
         {
             if( i == 0 && t.startsWith("#!") ) continue;
-            if( t.contains("coding") || t == "# simulide-script" ) continue;
+            if( t.contains("coding") || t.startsWith("# simulide-") ) continue;
             comments.append( t.mid( 1 ).trimmed() );
             continue;
         }
@@ -185,6 +194,62 @@ QString ScriptPane::describe( const QString &file )
         }
     }
     return comments.join('\n');
+}
+
+QStringList ScriptPane::choices( const QString &file )
+{
+    QFile f( file );
+    if( !f.open( QIODevice::ReadOnly | QIODevice::Text ) ) return {};
+    QString text = QString::fromUtf8( f.read( 256*1024 ) );
+    QRegularExpression re("^\\s*#\\s*simulide-choices:(.*)$", QRegularExpression::MultilineOption );
+    QRegularExpressionMatch m = re.match( text );
+    if( !m.hasMatch() ) return {};
+    return m.captured( 1 ).split( QRegularExpression("[\\s,]+"), QString::SkipEmptyParts );
+}
+
+void ScriptPane::buildChoices()
+{
+    for( QCheckBox* cb : m_choiceBoxes ) cb->deleteLater();
+    m_choiceBoxes.clear();
+    while( QLayoutItem* it = m_choiceBar->takeAt( 0 ) ) delete it;
+
+    QString file = m_list->currentData().toString();
+    QStringList names = file.isEmpty() ? QStringList() : choices( file );
+    m_choiceRow->setVisible( !names.isEmpty() );
+    if( names.isEmpty() ) return;
+
+    QLabel* l = new QLabel( tr("Run only:"), m_choiceRow );
+    l->setToolTip( tr("Nothing checked = the script's default (usually all)") );
+    m_choiceBar->addWidget( l );
+    for( const QString &n : names )
+    {
+        QCheckBox* cb = new QCheckBox( n, m_choiceRow );
+        connect( cb, &QCheckBox::toggled, [this]( bool ){ choicesToArgs(); } );
+        m_choiceBar->addWidget( cb );
+        m_choiceBoxes.append( cb );
+    }
+    m_choiceBar->addStretch( 1 );
+    argsToChoices();
+}
+
+void ScriptPane::choicesToArgs()       // Checked choices first, in their order, then the rest
+{
+    QStringList names, on;
+    for( QCheckBox* cb : m_choiceBoxes ){ names.append( cb->text() ); if( cb->isChecked() ) on.append( cb->text() ); }
+    QStringList rest;
+    for( const QString &a : QProcess::splitCommand( m_args->text() ) ) if( !names.contains( a ) ) rest.append( a );
+    m_args->setText( ( on+rest ).join(' ') );
+}
+
+void ScriptPane::argsToChoices()
+{
+    QStringList args = QProcess::splitCommand( m_args->text() );
+    for( QCheckBox* cb : m_choiceBoxes )
+    {
+        cb->blockSignals( true );
+        cb->setChecked( args.contains( cb->text() ) );
+        cb->blockSignals( false );
+    }
 }
 
 void ScriptPane::addFile( QString file, bool select )
@@ -244,6 +309,7 @@ void ScriptPane::showSelected()
         QString d = describe( file );
         m_desc->setPlainText( d.isEmpty() ? tr("(no description: start the script with a docstring)") : d );
     }
+    buildChoices();
     updateState();
 }
 
@@ -282,7 +348,7 @@ bool ScriptPane::run( QString file, QString args, QString &error )
     if( !CliServer::self() ) { error = "the CLI server is not running: scripts cannot reach this window"; return false; }
 
     addFile( file, true );
-    if( m_args->text() != args ) m_args->setText( args );
+    if( m_args->text() != args ) { m_args->setText( args ); argsToChoices(); }
 
     if( m_proc ) m_proc->deleteLater();
     m_proc = new QProcess( this );
@@ -368,6 +434,7 @@ void ScriptPane::updateState()
     m_list->setEnabled( !run );
     m_openButton->setEnabled( !run );
     m_refreshButton->setEnabled( !run );
+    m_choiceRow->setEnabled( !run );
 
     qint64 ms = run ? m_clock.elapsed() : m_lastMs;
     QString t = QString::number( ms/1000.0, 'f', 1 )+" s";

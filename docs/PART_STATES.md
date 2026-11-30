@@ -1,6 +1,6 @@
 # Part states for active components: implementation note
 
-Status (2026-11-04): all five steps done. These are the shared mechanism; the thyristors (SCR, triac, diac); the op amp and voltage regulator; the diode, zener and LED; and the 555, relay and analog mux. The BJT and MOSFET are moved onto the mechanism.
+Status (2026-11-04): all five steps done. These are the shared mechanism; the thyristors (SCR, triac, diac); the op amp and voltage regulator; the diode, zener and LED; and the 555, relay and analog mux. The BJT and MOSFET are moved onto the mechanism. Since 2026-11-30 a Resistor with its Overheat check on reports OK / HOT / BURNT ([specs/resistor-heat.md](../specs/resistor-heat.md)); its state log exists only while the check is on.
 
 ## What a part state is
 

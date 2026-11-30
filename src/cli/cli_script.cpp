@@ -26,7 +26,8 @@ void CliApi::registerScript()
         p->refresh();
         QJsonArray list;
         for( const QString &f : p->scripts() )
-            list.append( QJsonObject{ {"file", f }, {"description", ScriptPane::describe( f ) } } );
+            list.append( QJsonObject{ {"file", f }, {"description", ScriptPane::describe( f ) },
+                                      {"choices", QJsonArray::fromStringList( ScriptPane::choices( f ) ) } } );
         return list;
     });
 

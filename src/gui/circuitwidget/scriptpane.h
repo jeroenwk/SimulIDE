@@ -8,6 +8,9 @@
 // scripts/ subfolder: .py files that use simctl or carry the line "# simulide-script"),
 // shows the script's description (its docstring) and runs it with python3, its output
 // live below. Stop ends the script, cancels a pending "sim run --for" and pauses.
+// A script can offer choices with a line "# simulide-choices: warmup knob faults": the pane
+// shows a check box per choice, and the checked ones are passed as arguments (in that order,
+// before the free arguments).
 
 #ifndef SCRIPTPANE_H
 #define SCRIPTPANE_H
@@ -23,6 +26,8 @@ class QToolButton;
 class QPushButton;
 class QLabel;
 class QPlainTextEdit;
+class QCheckBox;
+class QHBoxLayout;
 class OutPanelText;
 
 class ScriptPane : public QWidget
@@ -45,6 +50,7 @@ class ScriptPane : public QWidget
         static QString describe( const QString &file );   // Python docstring (or leading # comments)
         static bool isScript( const QString &file );
         static QString python();
+        static QStringList choices( const QString &file ); // "# simulide-choices: a b c"
 
     signals:
         void started();
@@ -57,6 +63,9 @@ class ScriptPane : public QWidget
         void readOutput();
         void processFinished( int code, QProcess::ExitStatus st );
         void updateState();
+        void buildChoices();
+        void choicesToArgs();
+        void argsToChoices();
 
         QStringList m_files;
         QString     m_lastDir;
@@ -68,6 +77,9 @@ class ScriptPane : public QWidget
         QPushButton*    m_runButton;
         QPushButton*    m_stopButton;
         QLabel*         m_state;
+        QWidget*        m_choiceRow;
+        QHBoxLayout*    m_choiceBar;
+        QList<QCheckBox*> m_choiceBoxes;
         QPlainTextEdit* m_desc;
         OutPanelText*   m_out;
 

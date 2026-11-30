@@ -152,7 +152,10 @@ iterated until clean. The notes below are the short version.
 - **Scenario scripts** (a sequence of steps with checks, e.g. a bench test) go
   next to the circuit as a `.py` file using `tools/simctl.py`, starting with a
   docstring that says what it does, its steps and its arguments: the Scripts tab
-  lists it, shows that docstring and runs it in the window.
+  lists it, shows that docstring and runs it in the window. A script with several
+  scenarios declares them in a line `# simulide-choices: warmup knob faults`: the pane
+  shows a "Run only" check box for each and passes the ticked ones as arguments.
+  Print a clear START/END line per scenario, and leave the simulation stopped at the end.
 - **Give it a description** before saving: `circuit description --file notes.md`
   (Markdown). Say what the circuit models and where it comes from, what each part
   stands for, how to use it (switches, speed, scope settings), what to expect, and

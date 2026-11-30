@@ -38,6 +38,7 @@
 #include "diode.h"
 #include "lamp.h"
 #include "fuse.h"
+#include "resistor.h"
 #include "bjt.h"
 #include "mosfet.h"
 #include "jfet.h"
@@ -169,7 +170,18 @@ QJsonObject readComp( Component* comp )
             o["voltage"] = num( v );
             o["current"] = num( v/r->res() );
             o["power"]   = num( v*v/r->res() );
-    }   }
+        }
+        if( Resistor* rs = dynamic_cast<Resistor*>( comp ) )   // specs/resistor-heat.md
+        {
+            o["power_rating"] = num( rs->power() );
+            if( rs->overheat() ){
+                o["heat"]     = num( rs->heatNow() );      // × the rated rise (1 = at its rating)
+                o["burnt"]    = rs->burntProp();
+                o["burnt_at"] = rs->burntAt() >= 0 ? QJsonValue( num( rs->burntAt() ) ) : QJsonValue();
+                static const char* names[] = { "OK", "HOT", "BURNT" };
+                int l = rs->heatLevel();
+                o["state"] = l >= 0 && l <= 2 ? names[l] : "";
+    }   }   }
     else if( Lamp* lamp = dynamic_cast<Lamp*>( comp ) )
     {
         std::vector<Pin*> pins = comp->getPins();
