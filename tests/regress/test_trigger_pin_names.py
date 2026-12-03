@@ -3,7 +3,7 @@
 A trigger names unlabelled pins by number ("C1 pin 1"), and the canvas does not show which end of
 an electrolytic capacitor is pin 1 by number. Polarized parts now use their polarity (C1 pin +,
 B1 pin −, C1 current (+→−), "C1 + to −" across), meters + / COM, the op amp In+ In− Out V+ V−
-(its labels show "+" twice), PUT A K G, UJT E B1 B2; diodes kept A / K. A hyphen is accepted for
+(its labels show "+" twice), PUT A K G, UJT E B1 B2, triac MT2 (lPin) MT1 (rPin, the gate side) G; diodes kept A / K. A hyphen is accepted for
 − and for the – of pin labels (C1.-, U1.In-, M1.-).
 """
 
@@ -22,7 +22,8 @@ def test(sim):
     sim.cli("circuit", "new", "--discard")
     for kind, label, x in (("elCapacitor", "C1", 0), ("Battery", "B1", 80), ("opAmp", "U1", 160),
                            ("Voltimeter", "VM", 240), ("Diode", "D1", 320), ("DcMotor", "M1", 400),
-                           ("PUT", "P1", 480), ("UJT", "Q1", 560), ("Capacitor", "C2", 640)):
+                           ("PUT", "P1", 480), ("UJT", "Q1", 560), ("Capacitor", "C2", 640),
+                           ("Triac", "TR1", 720)):
         sim.cli("comp", "add", kind, "--label", label, "--at", "%d,0" % x)
     same(sim, "C1.+", watch(sim, "C1.+"), "C1 pin +")
     same(sim, "C1.- (hyphen)", watch(sim, "C1.-"), "C1 pin −")
@@ -39,6 +40,10 @@ def test(sim):
     same(sim, "M1.- (its label –)", watch(sim, "M1.-"), "M1 pin 2 –")
     same(sim, "P1.G", watch(sim, "P1.G"), "P1 pin G")
     same(sim, "Q1.B1", watch(sim, "Q1.B1"), "Q1 pin B1")
+    # Triac: lPin is MT2 and rPin MT1, the gate's side (triac.cpp: nodeT2 = pin 0, the gate
+    # resistor to pin 1); triggers had them the other way round (specs/part-ratings.md 0b)
+    same(sim, "TR1.rPin is MT1", watch(sim, "TR1.rPin"), "TR1 pin MT1")
+    same(sim, "TR1.lPin is MT2", watch(sim, "TR1.lPin"), "TR1 pin MT2")
     same(sim, "C2 (not polarized)", watch(sim, "C2"), "C2 pins 1–2 (V)")
     xml = [t for t in sim.cli("trigger", "list") if t["watches"] == "C1 + to −"]
     sim.check("listed", len(xml), 1, absolute=0)
