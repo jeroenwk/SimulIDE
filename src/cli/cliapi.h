@@ -111,6 +111,7 @@ class CliApi
         void registerKbd();       // cli_kbd.cpp
         void registerTrigger();   // cli_trigger.cpp
         void registerParts();     // cli_parts.cpp
+        void registerScenario();  // cli_scenario.cpp
 
         QMap<QString, CliCommand> m_cmds;
 

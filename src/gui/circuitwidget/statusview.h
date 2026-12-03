@@ -64,14 +64,30 @@ class StatusBadge : public QGraphicsItem       // Child of the part; draws in sc
         virtual QRectF boundingRect() const override { return m_bounds; }
         virtual void paint( QPainter* p, const QStyleOptionGraphicsItem* o, QWidget* w ) override;
 
-    private:
+    protected:
         struct Pill { QRectF rect; QString text; int level; };
 
+    protected:
         Component*  m_comp;
         QRectF      m_body;       // Part body, scene coordinates
         QList<Pill> m_pills;
         int         m_worst;
         QRectF      m_bounds;
+};
+
+// The DISABLED tag of a disabled part (specs/part-disable.md): a state pill in the same
+// style, shown whether the simulation runs or not; a type of its own, so StatusView's
+// per-frame badges never take it for theirs
+class DisabledBadge : public StatusBadge
+{
+    public:
+        DisabledBadge( Component* comp );
+
+        enum { Type = UserType + 41 };
+        int type() const override { return Type; }
+
+        void place();                         // After a move, rotation or flip
+        static DisabledBadge* of( Component* comp );
 };
 
 #endif

@@ -118,6 +118,15 @@ class Component : public CompBase, public QGraphicsItem, public Updatable
         void setLockedStr( QString s ) { setLocked( s == "true" ); }
         bool lockRefused( QString verb );   // Locked: a note in Messages ("R1 locked: not rotated"), true
 
+        // Disabled parts (specs/part-disable.md): "not fitted". Drawn grey with a DISABLED tag;
+        // at the next simulation start its pins are cut from their wires (Pin::setCut), as a
+        // board with the part removed. Saved as Disabled="true" (only when disabled)
+        bool isDisabled() { return m_disabled; }
+        void setDisabled( bool d );
+        QString disabledStr() { return m_disabled ? "true" : ""; }
+        void setDisabledStr( QString s ) { setDisabled( s == "true" ); }
+        void updateDisabledTag();           // Re-place the tag after a move, rotation or flip
+
         // Tab order (specs/parts-pane.md §12): 0 = none (reading order, after the indexed
         // parts); saved as tabIndex="N" only when set; copies are pasted without it
         int  tabIndex() { return m_tabIndex; }
@@ -275,6 +284,7 @@ class Component : public CompBase, public QGraphicsItem, public Updatable
         bool m_isMainComp;
         bool m_graphical;
         bool m_locked = false;
+        bool m_disabled = false;
         int  m_tabIndex = 0;
         Qt::MouseButtons m_lockButtons = Qt::AllButtons;   // Accepted before locking
         QHash<QGraphicsItem*, QCursor> m_lockCursors;     // Cursors of its items before locking (put back on unlock)

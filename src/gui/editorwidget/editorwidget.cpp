@@ -290,6 +290,7 @@ void EditorWidget::loadFile( QString filePath )
 void EditorWidget::reload()
 {
     CodeEditor* ce = getCodeEditor();
+    if( !ce ) return;                        // No document open (Cmd+R with an empty editor)
     QString file = m_fileList.key( m_docWidget->currentWidget() );
     ce->setPlainText( fileToString( file, "EditorWidget::reload" ) );
     ce->document()->setModified( false );
@@ -298,6 +299,7 @@ void EditorWidget::reload()
 
 bool EditorWidget::save()
 {
+    if( !getCodeEditor() ) return false;     // No document open: Cmd+S here used to crash
     QString file = getCodeEditor()->getFile();
     if( file.isEmpty() ) return saveAs();
     else                 return saveFile( file );
@@ -306,6 +308,7 @@ bool EditorWidget::save()
 bool EditorWidget::saveAs()
 {
     CodeEditor* ce = getCodeEditor();
+    if( !ce ) return false;
 
     QFileInfo fi = QFileInfo( ce->getFile() );
     QString ext  = fi.suffix();

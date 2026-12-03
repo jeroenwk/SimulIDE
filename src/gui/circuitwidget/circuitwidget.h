@@ -195,6 +195,7 @@ class CircuitWidget : public QWidget
         class KeyFramePane* m_keyPane = nullptr;
         bool m_keySplit = false;
         class TriggerPane* m_trigPane = nullptr;
+        class ScenarioPane* m_scenPane = nullptr;
         class PartsPane* m_partsPane = nullptr;
         bool m_trigSplit = false;
         void sizeSplits();

@@ -104,6 +104,11 @@ class Pin : public QGraphicsItem, public ePin, public Updatable
         void setIsBus( bool bus );
         bool isBus() { return m_isBus; }
 
+        // Cut from its wire (specs/part-disable.md): a disabled part's pin joins no node,
+        // as if the part were not fitted. Set by Simulator::createNodes at each start
+        void setCut( bool c ) { m_cut = c; }
+        bool isCut() { return m_cut; }
+
         void setPinType( pinType_t ty ) { m_pinType = ty; }
         pinType_t pinType() { return m_pinType; }
 
@@ -136,6 +141,8 @@ class Pin : public QGraphicsItem, public ePin, public Updatable
         double m_space;
 
         bool m_blocked;
+
+        bool m_cut = false;
         bool m_isBus;
         bool m_unused;
         bool m_animate;

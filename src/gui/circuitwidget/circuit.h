@@ -103,10 +103,12 @@ class Circuit : public QGraphicsScene
         QString toXml() { return circuitToString(); } // Circuit file contents (used by CLI)
 
         Triggers* triggers() { return m_triggers; }   // Its triggers (specs/triggers.html), saved with it
+        class Scenarios* scenarios() { return m_scenarios; }   // Its scenarios (specs/scenarios.md), saved with it
 
         // Locked parts (specs/parts-pane.md §10)
         // lock or unlock parts: one undo step, a line in Messages; returns that line
         QString lockParts( QList<Component*> parts, bool lock );
+        QString disableParts( QList<Component*> parts, bool disable );   // specs/part-disable.md: one undo step
         // Select parts as the Parts pane and CLI select do: locked ones too (the mouse and
         // a rubber band can't). add: keep the current selection
         void selectParts( QList<Component*> parts, bool add=false );
@@ -290,6 +292,7 @@ class Circuit : public QGraphicsScene
 
         Simulator* m_simulator;
         Triggers*  m_triggers;
+        class Scenarios* m_scenarios;
         QHash<QString, QString> m_pasteUids;   // Pasting: old uid -> new uid (their triggers follow)
 
         void filterLockedSelection();          // selectionChanged: locked parts only when selected by selectParts

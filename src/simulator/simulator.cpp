@@ -359,6 +359,13 @@ void Simulator::createNodes()
     }
     m_eNodeList.clear();
 
+    // Disabled parts (specs/part-disable.md): their pins are cut from the wires, so the
+    // rest of the circuit sees an empty footprint and the part's pins float (no node)
+    for( Pin* pin : Circuit::self()->m_pinMap ) if( pin ) pin->setCut( false );
+    for( Component* comp : *Circuit::self()->compList() )
+        if( comp->isDisabled() && !comp->parentItem() )
+            for( Pin* pin : comp->getPins() ) if( pin ) pin->setCut( true );
+
     int i = 0;
     QStringList pinList;
     QStringList pinNames = Circuit::self()->m_pinMap.keys();
@@ -369,6 +376,7 @@ void Simulator::createNodes()
         if( !pin ) continue;
         if( pinList.contains( pinName ) ) continue;
         if( !pin->conPin() ) continue;
+        if( pin->isCut() ) continue;
         if( pin->isBus() ) continue;
         if( pinName.startsWith("Node") ) continue;
 

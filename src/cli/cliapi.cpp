@@ -187,6 +187,7 @@ CliApi::CliApi()
     registerKbd();
     registerTrigger();
     registerParts();
+    registerScenario();
 }
 CliApi::~CliApi(){ m_pSelf = nullptr; }
 

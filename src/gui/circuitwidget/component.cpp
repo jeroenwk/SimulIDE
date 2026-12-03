@@ -13,7 +13,10 @@
 #include <QFontMetrics>
 #include <QGraphicsProxyWidget>
 
+#include <QGraphicsColorizeEffect>
+
 #include "component.h"
+#include "statusview.h"
 #include "keytext.h"
 #include "keyboardcontroller.h"
 #include "theme.h"
@@ -124,6 +127,7 @@ new StrProp <Component>("ShowProp","","", this, &Component::showProp,  &Componen
     addPropGroup( { "Lock", {                     // specs/parts-pane.md §10: written only when locked
 new StrProp <Component>("Locked","","", this, &Component::lockedStr, &Component::setLockedStr ),
 new StrProp <Component>("tabIndex","","", this, &Component::tabIndexStr, &Component::setTabIndexStr ),   // §12
+new StrProp <Component>("Disabled","","", this, &Component::disabledStr, &Component::setDisabledStr ),  // specs/part-disable.md
     }, groupHidden | groupNoCopy } );
 
     addPropGroup( { "CompGraphic", {
@@ -291,6 +295,11 @@ QVariant Component::itemChange( GraphicsItemChange change, const QVariant &value
     if( change == QGraphicsItem::ItemSelectedHasChanged )   // Selected pin: highlight or accent
         for( Pin* p : m_pin ) if( p ) p->update();
 
+    if( m_disabled && ( change == QGraphicsItem::ItemPositionHasChanged
+                     || change == QGraphicsItem::ItemSceneHasChanged
+                     || change == QGraphicsItem::ItemRotationHasChanged
+                     || change == QGraphicsItem::ItemTransformHasChanged ) ) updateDisabledTag();
+
     if( m_isLinker && change == QGraphicsItem::ItemSelectedChange && value == false ) // Hide linked Components
     {
         Linker* linker = dynamic_cast<Linker*>(this);
@@ -442,6 +451,15 @@ void Component::contextMenu( QGraphicsSceneContextMenuEvent* event, QMenu* menu 
                 if( Component* c = dynamic_cast<Component*>( it ) ) if( !c->parentItem() && c->itemType() != "Node" ) parts.append( c );
         if( !parts.contains( this ) ) parts = { this };
         Circuit::self()->lockParts( parts, true );
+    });
+    QAction* disableAction = menu->addAction( m_disabled ? tr("Enable (fitted)") : tr("Disable (not fitted)") );   // specs/part-disable.md
+    QObject::connect( disableAction, &QAction::triggered, [=](){
+        QList<Component*> parts;
+        if( isSelected() )
+            for( QGraphicsItem* it : Circuit::self()->selectedItems() )
+                if( Component* c = dynamic_cast<Component*>( it ) ) if( !c->parentItem() && c->itemType() != "Node" ) parts.append( c );
+        if( !parts.contains( this ) ) parts = { this };
+        Circuit::self()->disableParts( parts, !m_disabled );
     });
     TabOrder::addMenu( menu, this );                 // Tab order submenu (specs/parts-pane.md §12)
     menu->addSeparator();
@@ -821,6 +839,34 @@ void Component::setBackground( QString bck )
     
     return str;
 }*/
+
+// ----- Disabled parts (specs/part-disable.md) -----------------------------------
+
+void Component::setDisabled( bool d )
+{
+    if( d == m_disabled ) return;
+    m_disabled = d;
+    if( d ){
+        setFlag( QGraphicsItem::ItemSendsGeometryChanges, true );   // The tag follows moves
+        QGraphicsColorizeEffect* grey = new QGraphicsColorizeEffect();   // The part, its pins and labels
+        grey->setColor( QColor( 128, 128, 128 ) );
+        grey->setStrength( 1.0 );
+        setGraphicsEffect( grey );
+        setOpacity( 0.55 );
+    }else{
+        setGraphicsEffect( nullptr );
+        setOpacity( 1.0 );
+    }
+    updateDisabledTag();
+}
+
+void Component::updateDisabledTag()
+{
+    DisabledBadge* tag = DisabledBadge::of( this );
+    if( !m_disabled || !scene() ){ delete tag; return; }
+    if( !tag ) tag = new DisabledBadge( this );
+    tag->place();
+}
 
 // ----- Locked parts (specs/parts-pane.md §10) ----------------------------------
 

@@ -53,6 +53,7 @@
 #include "keyframes.h"
 #include "keyframepane.h"
 #include "triggerpane.h"
+#include "scenariopane.h"
 #include "partspane.h"
 #include "simhistory.h"
 #include "cliapi.h"
@@ -259,6 +260,8 @@ CircuitWidget::CircuitWidget( QWidget *parent  )
     connect( m_trigPane, &TriggerPane::splitToggled, this, [this]( bool on ){ setTriggersSplit( on ); } );
     connect( m_trigPane, &TriggerPane::wantShown, this, [this](){ showTriggers( false ); } );
     setTriggersSplit( MainWindow::self()->settings()->value("Circuit/triggersSplit", false ).toBool() );
+    m_scenPane = new ScenarioPane( this );               // Scenarios: before Parts (specs/scenarios.md)
+    m_bottomTabs->addTab( m_scenPane, tr("Scenarios") );
     m_partsPane = new PartsPane( this );                 // Parts: the last tab (specs/parts-pane.md)
     m_bottomTabs->addTab( m_partsPane, tr("Parts") );
     m_bottomTabs->setCurrentWidget( m_msgWidget );
@@ -291,6 +294,7 @@ void CircuitWidget::clear()
     m_circView.clear();
     m_infoWidget->clearLastRun();
     if( m_trigPane ) m_trigPane->follow();       // The new circuit's triggers
+    if( m_scenPane ) m_scenPane->follow();       // and scenarios
     if( m_partsPane ) m_partsPane->follow();
 }
 
@@ -874,6 +878,7 @@ void CircuitWidget::showDescription()
     m_scriptPane->refresh();                     // Scripts next to this circuit
     KeyFrames::self()->reload();                 // Key frames next to it
     if( m_trigPane ) m_trigPane->follow();       // Its triggers
+    if( m_scenPane ) m_scenPane->follow();       // and scenarios
     if( m_partsPane ) m_partsPane->follow();     // Its parts
     m_descWidget->showCircuit();                 // The Messages tab stays in front: it prints the description too
 }
@@ -1402,8 +1407,8 @@ bool CircuitWidget::fileKey( QKeyEvent* ev, QWidget* to )
     QPointer<QWidget> f = QApplication::focusWidget();
     QWidget* ctx = f ? static_cast<QWidget*>( f ) : to;
     if( ctx == &m_circView || m_circView.isAncestorOf( ctx ) ) return false;
-    for( QWidget* w = ctx; w; w = w->parentWidget() )
-        if( qobject_cast<EditorWidget*>( w ) ) return false;
+    for( QWidget* w = ctx; w; w = w->parentWidget() )   // Only an editor that shows: the main window's
+        if( qobject_cast<EditorWidget*>( w ) && !w->visibleRegion().isEmpty() ) return false;   // is collapsed to 0 px when closed, and can keep the focus after a dialog
     if( QApplication::activePopupWidget() || QApplication::activeModalWidget() ) return false;
     if( ev->isAutoRepeat() ) return true;               // Held down: done at the press
 

@@ -86,6 +86,7 @@ QList<QPair<QString, ScriptCpu*>> StatusView::statusCores( Component* comp )
 QList<StatusView::Block> StatusView::blocks( Component* comp )
 {
     QList<Block> list;
+    if( comp->isDisabled() ) return list;                   // Its DISABLED tag instead (specs/part-disable.md)
     if( StateLog* log = comp->stateLog() )                  // A built-in part's operating state
     {
         StateLog::Event e = log->shown();
@@ -250,4 +251,22 @@ void StatusBadge::paint( QPainter* p, const QStyleOptionGraphicsItem*, QWidget* 
         p->setPen( filled ? QColor( Qt::white ) : color );
         p->drawText( pill.rect, Qt::AlignCenter, pill.text );
     }
+}
+
+// ----- DISABLED tag (specs/part-disable.md) ------------------------------------
+
+DisabledBadge::DisabledBadge( Component* comp )
+             : StatusBadge( comp )
+{}
+
+void DisabledBadge::place()
+{
+    setBlocks({ { "", "DISABLED", Component::stOff } });
+}
+
+DisabledBadge* DisabledBadge::of( Component* comp )
+{
+    for( QGraphicsItem* child : comp->childItems() )
+        if( child->type() == DisabledBadge::Type ) return static_cast<DisabledBadge*>( child );
+    return nullptr;
 }

@@ -37,6 +37,7 @@
 #include "linker.h"
 #include "tunnel.h"
 #include "triggers.h"
+#include "scenarios.h"
 
 Circuit* Circuit::m_pSelf = NULL;
 int Circuit::s_docDepth = 0;
@@ -46,6 +47,7 @@ Circuit::Circuit( qreal x, qreal y, qreal width, qreal height, CircuitView*  par
 {
     m_simulator = new Simulator();
     m_triggers  = new Triggers();
+    m_scenarios = new Scenarios();
     m_simulator->setSimWatch( m_triggers );
     Tunnel::clearTunnels();
 
@@ -105,6 +107,7 @@ Circuit::~Circuit()
     m_flashTimer.stop();
     delete m_simulator;   // Waits for the worker: the triggers' checks are no longer used
     delete m_triggers;
+    delete m_scenarios;
 
     m_bckpTimer.stop();
     m_undoStack.clear();
@@ -182,6 +185,7 @@ void Circuit::loadCircuit( QString fileName )
     m_description = descriptionFromDoc( doc );
     loadStrDoc( doc );
     m_triggers->fromDoc( doc );
+    m_scenarios->fromDoc( doc );
 
     m_busy = false;
     m_loading = false;
@@ -601,6 +605,7 @@ QString Circuit::circuitToString()
     for( Node* node      : m_nodeList ) circuit += node->toString();
     for( Connector* conn : m_connList ) circuit += conn->toString();
     circuit += m_triggers->toXml();
+    circuit += m_scenarios->toXml();
     circuit += "\n</circuit>";
 
     if( m_board && m_board->m_boardMode ) m_board->setBoardMode( true );
@@ -945,6 +950,7 @@ void Circuit::restoreState()
         for( compChange& c : step.compChanges )
         {
             if( c.component == "__triggers__" ) continue;   // Applied at the next frame
+            if( c.component == "__scenarios__" ) continue;  // The list only
             CompBase* comp = m_compMap.value( c.component );
             ComProperty* p = comp ? comp->property( c.property ) : nullptr;
             if( c.property == COMP_STATE_NEW || !p || (p->flags() & propNoCopy) ) { structural = true; break; }
@@ -965,6 +971,12 @@ void Circuit::restoreState()
         QString propVal    = m_undo ? cChange->undoValue : cChange->redoValue;
         CompBase* comp     = m_compMap.value( cChange->component );             /// qDebug() << "Circuit::restoreState"<< cChange->component << propName << comp;
 
+        if( cChange->component == "__scenarios__" )  // The circuit's scenarios (Scenarios::edited)
+        {
+            if( m_undo && cChange->redoValue.isEmpty() ) cChange->redoValue = m_scenarios->toXml()+" ";
+            m_scenarios->restoreXml( propVal );
+            continue;
+        }
         if( cChange->component == "__triggers__" )   // The circuit's triggers (Triggers::edited)
         {
             if( m_undo && cChange->redoValue.isEmpty() ) cChange->redoValue = m_triggers->toXml()+" ";
@@ -1750,6 +1762,39 @@ QString Circuit::lockParts( QList<Component*> parts, bool lock )
     endCircuitBatch();
     setChanged();
     msg = ( lock ? tr("Locked %1") : tr("Unlocked %1") ).arg( labels.join(", ") );
+    qInfo().noquote() << msg;
+    update();
+    return msg;
+}
+
+// ----- Disabled parts (specs/part-disable.md) -----------------------------------
+
+QString Circuit::disableParts( QList<Component*> parts, bool disable )
+{
+    QList<Component*> todo;
+    for( Component* c : parts )
+        if( c && m_compList.contains( c ) && c->itemType() != "Node" && !c->parentItem() && c->isDisabled() != disable ) todo.append( c );
+    QString msg;
+    if( todo.isEmpty() )
+    {
+        if( parts.isEmpty() ) msg = disable ? tr("Disable: nothing selected") : tr("Enable: nothing selected");
+        else msg = disable ? tr("Already disabled") : tr("Not disabled");
+        qInfo().noquote() << msg;
+        return msg;
+    }
+    if( m_simulator->isRunning() || m_simulator->isPaused() ) CircuitWidget::self()->powerCircOff();   // The wiring changes
+    beginUndoStep();
+    QStringList labels;
+    for( Component* c : todo )
+    {
+        addCompChange( c->getUid(), "Disabled", c->disabledStr() );
+        c->setDisabled( disable );
+        labels << c->idLabel();
+    }
+    calcCircuitChanges();
+    endCircuitBatch();
+    setChanged();
+    msg = ( disable ? tr("Disabled %1 (not fitted)") : tr("Enabled %1") ).arg( labels.join(", ") );
     qInfo().noquote() << msg;
     update();
     return msg;

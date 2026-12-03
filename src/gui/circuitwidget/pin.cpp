@@ -119,7 +119,7 @@ void Pin::setUnused( bool unused )
 
 void Pin::registerPinsW( eNode* enode, int n )     // Called by component, calls conPin
 {
-    if( m_blocked ) return;
+    if( m_blocked || m_cut ) return;                 // Cut: a disabled part's pin joins no node
     m_blocked = true;
 
     if( !m_isBus ) ePin::setEnode( enode );
@@ -130,7 +130,7 @@ void Pin::registerPinsW( eNode* enode, int n )     // Called by component, calls
 
 void Pin::registerEnode( eNode* enode, int n )     // Called by m_conPin
 {
-    if( m_blocked ) return;
+    if( m_blocked || m_cut ) return;
     m_blocked = true;
 
     if( !m_isBus )

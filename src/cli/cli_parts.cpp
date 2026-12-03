@@ -91,6 +91,24 @@ QJsonValue lockCmd( CliCtx& c, bool lock )
 }
 }
 
+namespace {
+QJsonValue disableCmd( CliCtx& c, bool disable )   // specs/part-disable.md
+{
+    Circuit* circ = Circuit::self();
+    QList<Component*> parts;
+    if( !disable && c.flag("all") ){
+        for( Component* p : *circ->compList() ) if( p->isDisabled() ) parts << p;
+    }else{
+        if( c.pos.isEmpty() ) throw CliError( disable ? "disable <comp>[,<comp>…]" : "enable <comp>[,<comp>…] | --all");
+        parts = partsArg( c.pos );
+    }
+    QString msg = circ->disableParts( parts, disable );
+    QJsonArray disabled;
+    for( Component* p : *circ->compList() ) if( p->isDisabled() ) disabled.append( p->idLabel() );
+    return QJsonObject{ {"message", msg}, {"disabled", disabled} };
+}
+}
+
 void CliApi::registerParts()
 {
     add("parts list", "parts list [--all] [--filter graphical,meters,sources] [--search TEXT] [--sort COL[,COL]] [--locked] [--selected] [--json]",
@@ -185,6 +203,17 @@ void CliApi::registerParts()
     add("unlock", "unlock <comp>[,<comp>…] | unlock --all",
         "Unlock parts (⌥⇧⌘K, the 🔒 in the Parts pane). One undo step.",
         []( CliCtx& c ) -> QJsonValue { return lockCmd( c, false ); });
+
+    add("disable", "disable <comp>[,<comp>…]",
+        "Disable parts: not fitted (specs/part-disable.md), as the part's menu \"Disable (not fitted)\". The part stays "
+        "drawn and wired, grey with a DISABLED tag; from the next simulation start its pins are cut from their wires, "
+        "as a board with the part removed (its pins float, the rest of the circuit sees an empty footprint). A running "
+        "simulation is switched off. One undo step. Saved in the .sim1 as Disabled=\"true\".",
+        []( CliCtx& c ) -> QJsonValue { return disableCmd( c, true ); });
+
+    add("enable", "enable <comp>[,<comp>…] | enable --all",
+        "Enable disabled parts again (fitted). One undo step.",
+        []( CliCtx& c ) -> QJsonValue { return disableCmd( c, false ); });
 
     add("tab order", "tab order [list|selected|front|back|set N|reset] [comp[,comp…]]",
         "The canvas Tab walk (specs/parts-pane.md §12). list (default): the walk, each part with its place and "
