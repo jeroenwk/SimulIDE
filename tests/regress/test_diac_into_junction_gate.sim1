@@ -1,0 +1,125 @@
+<circuit version="1.1.0-SR2" rev="261115" stepSize="1000000" stepsPS="100" NLsteps="100000" reaStep="1000000" animate="0" >
+<description>
+# Triac a.c. power control — lamp dimmer (Duncan fig 43.4)
+
+**Source:** Tom Duncan, *Electronics for Today and Tomorrow*, fig 43.4, p. 93 (PDF p. 95). The figure draws the **triac symbol** — MT2 on top, gate G, MT1 at the bottom — and the circuit is in the surrounding text: triacs are "used in lamp dimmer circuits", are "triggered on both halves of each cycle of a.c. input by either positive or negative gate pulses", and "the triggering pulses are applied between G and MT1" (a triac up to 100 A needs no more than ~50 mA of gate current). The dimmer around that symbol is the classic phase-shift arrangement, built up from the words, so its values are chosen and tagged.
+
+## The circuit
+a.c. source → lamp → triac MT2→MT1 → back to the source. Across the triac sits the phase-shift network: the 10 kΩ rheostat R1 and C1 1 µF in series; the R–C junction feeds the diac D1, whose other end is on the gate. Each half-cycle C1 charges through R1 until its voltage reaches the diac's breakdown — the diac avalanches and dumps a pulse into the gate, firing the triac, which then conducts the rest of that half-cycle. At the zero crossing the triac unlatches (current &lt; HoldCurr), C1 charges the *other* way, and the next half-cycle fires with the opposite gate polarity.
+
+- **V1** WaveGen, 8 V peak, 50 Hz sine [INFERRED: sized so the fully-on lamp runs just under rated; saved at 1 % speed = 0.5 cycle/s]
+- **L1** lamp, 6 V / 60 mA (0.36 W rated) — the book's lamp of fig 43.2
+- **TR1** SimulIDE's generic Triac for the book's symbol; **TrigCurr 2 mA [INFERRED**, the fig-43.2 SCR convention, so the diac pulse fires it]. lPin = MT2 (top, to the lamp), rPin = MT1 (to neutral), gPin = gate — the gate is referenced to MT1, as the text says
+- **D1** Diac, BrkVolt 4 V [INFERRED: the 30 V default never breaks down at 8 V peak]
+- **R1** Potentiometer 10 kΩ wired as a rheostat (PinB tied to the wiper), starts at 2 kΩ [INFERRED: the dimmer control; the book gives no dimmer values]
+- **C1** 1 µF [INFERRED]
+- **SC** scope: ch1 the a.c. input, ch2 the R–C junction (the phase-shift ramp, clamped at ±4 V at each firing), ch3 the triac's MT2 node.
+
+The book's symbol draws G on the left; the build's gate lead exits to the lower right (SimulIDE's rot-90 gate side). A triac is symmetric in MT2/MT1, so this is electrically identical.
+
+## How to use
+Run, then turn R1 (drag its slider, or `comp set R1 Value_Ohm=...`): near 0 → bright, 2 kΩ → mid, ≈10 kΩ → off. With **Show Part States** on, TR1 flips OFF→ON once per half-cycle (latches at each firing, unlatches at every zero crossing) and D1 flashes ON at each dump.
+
+## Theory (the book, ch. 43)
+A triac is "two thyristors connected in parallel but in opposition, controlled by the same gate": a two-directional thyristor. Where the thyristor of figs 43.2–43.3 conducts only in the positive half-cycle (half-wave — at most half the power to the load), the triac fires on **both** half-cycles, so the load can receive anything from zero to full-wave power. Changing the R–C timing moves the firing angle along each half-cycle: earlier firing = more of each half = a brighter lamp.
+
+## Expected vs simulated [SIMULATED]
+Steady state, measured over the last 500 ms of a 600 ms run:
+
+| R1 setting | Diac fires at (each half-cycle) | Lamp conducts (per 180° half) | Lamp V rms | Lamp power | Lamp |
+|---|---|---|---|---|---|
+| 0 Ω | 31.9° (±0.1°, both polarities) | 148° of 180° | 5.00 V | 0.273 W = 76 % of 0.36 W | bright |
+| 2 kΩ (saved) | 64.9° (both polarities) | 115.1° of 180° | 4.46 V | 0.231 W = 64 % | mid |
+| 10 kΩ | never (C1 peaks at ≈2.4 V &lt; 4 V) | 0° | 0.025 V | 0.012 W | off |
+
+- Step-3 expectations were met: R=2 k fires ≈65° (expected ≈70–100°, lamp 4.5–5 V rms — measured 4.46 V); R→0 fires ≈32° (expected 30–45°); R=10 k never fires, lamp off (expected: V_C peak 2.4 V &lt; 4 V). The triac blocked the full ±8 V for whole runs at 10 kΩ — no self-firing, so the firing really is gate-driven.
+- **Both half-cycles:** the lamp voltage is symmetric (±7.32 V peaks at every setting) and the triac fires at the same angle into the positive and the negative half — 115.1° of conduction per half at 2 kΩ, i.e. twice the thyristor build's best case (fig 43.3: one positive gate pulse per cycle, positive halves only). The lamp flickers at 100 Hz here, 50 Hz in the thyristor build.
+- **Gate pulse:** the diac clamps the R–C junction at exactly ±4.0 V, alternating polarity, twice per cycle, and dumps ≈ 4 V / (500 Ω + 100 Ω) ≈ **6.7 mA** into the gate — inside the book's "no more than about 50 mA". Unlike the fig-43.2 build's hand switch (S2 feeds a steady d.c. gate current), the diac fires it automatically, twice per cycle, at the phase the rheostat chooses.
+- Gate **voltage** and diac current are not readable during the pulse: the triac's gate takes the trigger as a current (its node stays at µV) and the Diac's current readback reports 0 while conducting — the 6.7 mA is calculated from BrkVolt/(ResOn + GateRes). The firing itself is measured (scope edges above).
+
+## What to try [SIMULATED]
+- Sweep R1 0 → 10 kΩ: firing angle 32° → 65° → never, lamp bright → mid → off. Around 5–6 kΩ the C1 peak falls below 4 V and the diac stops firing — the "off" end of the range.
+- Watch ch2: the ramp climbing to ±4 V and clamping there is the diac firing; ch3 falling/rising to ~0.67 V is the triac latching, 115° of every half-cycle.
+- Compare with `fig43_2_thyristor_dc_control.sim1` / fig 43.3: same lamp, half the conduction, one gate polarity.
+
+## Warnings left
+- **W-BENDS @32,0** — the D1→gate wire takes a 5-corner detour: the triac's gPin sits 12 px off the 8 px grid (checker NOTE) and needs the jog. Routed, not an error.
+
+## create-circuit skill
+
+- Version: 1.12.0 (commit 25c5e3b)
+- Circuit: fig43_4_triac_power.sim1
+
+### Limitations found while building it
+
+- Triac gate and diac readouts hide the trigger pulse: [#247](https://github.com/jeroenwk/create-circuit/issues/247)
+</description>
+
+
+<item itemtype="Triac" CircId="Triac-1" mainComp="false" Show_id="true" Show_Val="false" Pos="-32,0" rotation="90" hflip="-1" vflip="1" label="TR1" idLabPos="-6.49425,-30" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" GateRes="100 Ω" TrigCurr="2 mA" HoldCurr="8.2 mA" Show_State="true" />
+
+<item itemtype="Potentiometer" CircId="Potentiometer-2" mainComp="false" ShowProp="Resistance" Show_id="true" Show_Val="true" Pos="48,-64" rotation="0" hflip="1" vflip="1" label="R1" idLabPos="21,-10" labelrot="0" valLabPos="34,-10" valLabRot="0" labelAuto="true" Resistance="10 kΩ" Value_Ohm="2 kΩ" Slider="false" Scale="1" />
+
+<item itemtype="Lamp" CircId="Lamp-3" mainComp="false" Show_id="true" Show_Val="false" Pos="-64,-80" rotation="0" hflip="1" vflip="1" label="L1" idLabPos="-3.5,-24" labelrot="0" valLabPos="-16,6" valLabRot="0" labelAuto="true" Resistance="5 Ω" MaxCurrent="0.2 A" RatedPower="0.36 W" RatedVolt="6 V" ColdRatio="12" ThermalTau="0.04 s" />
+
+<item itemtype="WaveGen" CircId="WaveGen-4" mainComp="false" Show_id="true" Show_Val="false" Pos="-112,0" rotation="0" hflip="1" vflip="1" label="V1" idLabPos="-3,-22" labelrot="0" valLabPos="-16,8" valLabRot="0" labelAuto="true" Out="true" Running="true" Wave_Type="Sine" Freq="50 Hz" Phase="0 _º" Steps="1000 _Steps" Duty="50 _%" Always_On="true" Bipolar="false" Floating="false" Semi_Ampli="8 V" Mid_Volt="0 V" />
+
+<item itemtype="Diac" CircId="Diac-5" mainComp="false" Show_id="true" Show_Val="false" Pos="48,0" rotation="0" hflip="1" vflip="1" label="D1" idLabPos="-4.5,-30" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" ResOn="500 Ω" ResOff="100 MΩ" BrkVolt="4 V" HoldCurr="10 mA" Show_State="true" />
+
+<item itemtype="Capacitor" CircId="Capacitor-6" mainComp="false" ShowProp="Capacitance" Show_id="true" Show_Val="true" Pos="96,16" rotation="90" hflip="1" vflip="1" label="C1" idLabPos="-14.5,12" labelrot="0" valLabPos="-0.5,12" valLabRot="0" labelAuto="true" Capacitance="1 µF" Resistance="1 µΩ" InitVolt="0 V" MaxVolt="0 V" ChargeScale="0 V" LogCharge="false" ReaStep="0 ns" />
+
+<item itemtype="Ground" CircId="Ground-7" mainComp="false" Show_id="false" Show_Val="false" Pos="-32,48" rotation="0" hflip="1" vflip="1" label="G1" idLabPos="-16,8" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" />
+
+<item itemtype="Ground" CircId="Ground-8" mainComp="false" Show_id="false" Show_Val="false" Pos="96,64" rotation="0" hflip="1" vflip="1" label="G2" idLabPos="-16,8" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" />
+
+<item itemtype="Oscope" CircId="Oscope-12" mainComp="false" Show_id="false" Show_Val="false" Pos="240,112" rotation="0" hflip="1" vflip="1" label="SC" idLabPos="-90,-100" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" Basic_X="135 _px" Basic_Y="135 _px" BufferSize="600000" connectGnd="true" InputImped="10 MΩ" TimDiv="5000000000" TimPos="0,0,0,0," VolDiv="2,2,2,1," Tunnels=",,,," Trigger="1" Filter="0.1 V" AutoSC="4" Tracks="1" HideCh="false,false,false,false," VolPos="0,0,0,0," TrigAuto="true" TrigLevel="0 V" />
+
+<item itemtype="Node" CircId="Node-9" mainComp="false" Pos="-32,-64" />
+
+<item itemtype="Node" CircId="Node-10" mainComp="false" Pos="80,-16" />
+
+<item itemtype="Node" CircId="Node-11" mainComp="false" Pos="80,-32" />
+
+<item itemtype="Node" CircId="Node-13" mainComp="false" Pos="-88,-40" />
+
+<item itemtype="Node" CircId="Node-14" mainComp="false" Pos="72,-64" />
+
+<item itemtype="Node" CircId="Node-15" mainComp="false" Pos="0,-64" />
+
+<item itemtype="Connector" uid="Connector-2" startpinid="Diac-5-lPin" endpinid="Triac-1-gPin" pointList="32,0,0,0,0,32,-16,32,-16,24,-20,24,-20,16" />
+
+<item itemtype="Connector" uid="Connector-5" startpinid="Lamp-3-rPin" endpinid="Node-9-0" pointList="-48,-80,-32,-80,-32,-64" />
+
+<item itemtype="Connector" uid="Connector-6" startpinid="Node-9-2" endpinid="Triac-1-lPin" pointList="-32,-64,-32,-16" />
+
+<item itemtype="Connector" uid="Connector-7" startpinid="Triac-1-rPin" endpinid="Ground-7-Gnd" pointList="-32,16,-32,32" />
+
+<item itemtype="Connector" uid="Connector-8" startpinid="Capacitor-6-rPin" endpinid="Ground-8-Gnd" pointList="96,32,96,48" />
+
+<item itemtype="Connector" uid="Connector-10" startpinid="Capacitor-6-lPin" endpinid="Node-10-1" pointList="96,0,96,-16,80,-16" />
+
+<item itemtype="Connector" uid="Connector-11" startpinid="Diac-5-rPin" endpinid="Node-10-0" pointList="64,0,80,0,80,-16" />
+
+<item itemtype="Connector" uid="Connector-13" startpinid="Potentiometer-2-PinM" endpinid="Node-11-1" pointList="48,-48,48,-32,80,-32" />
+
+<item itemtype="Connector" uid="Connector-14" startpinid="Node-10-2" endpinid="Node-11-0" pointList="80,-16,80,-32" />
+
+<item itemtype="Connector" uid="Connector-16" startpinid="Node-13-1" endpinid="Oscope-12-Pin0" pointList="-88,-40,-96,-40,-96,64,152,64" />
+
+<item itemtype="Connector" uid="Connector-17" startpinid="Lamp-3-lPin" endpinid="Node-13-0" pointList="-80,-80,-88,-80,-88,-40" />
+
+<item itemtype="Connector" uid="Connector-18" startpinid="Node-13-2" endpinid="WaveGen-4-outnod" pointList="-88,-40,-88,0,-96,0" />
+
+<item itemtype="Connector" uid="Connector-19" startpinid="Node-14-1" endpinid="Oscope-12-Pin1" pointList="72,-64,64,-64,64,-80,160,-80,160,96,152,96" />
+
+<item itemtype="Connector" uid="Connector-20" startpinid="Node-11-2" endpinid="Node-14-0" pointList="80,-32,80,-64,72,-64" />
+
+<item itemtype="Connector" uid="Connector-21" startpinid="Node-14-2" endpinid="Potentiometer-2-PinB" pointList="72,-64,64,-64" />
+
+<item itemtype="Connector" uid="Connector-22" startpinid="Node-15-1" endpinid="Oscope-12-Pin2" pointList="0,-64,32,-64,32,-8,40,-8,40,128,152,128" />
+
+<item itemtype="Connector" uid="Connector-23" startpinid="Potentiometer-2-PinA" endpinid="Node-15-0" pointList="32,-64,0,-64" />
+
+<item itemtype="Connector" uid="Connector-24" startpinid="Node-15-2" endpinid="Node-9-1" pointList="0,-64,-32,-64" />
+
+</circuit>
