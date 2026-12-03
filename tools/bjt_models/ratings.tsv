@@ -1,51 +1,50 @@
 # Absolute maximum ratings of the models in bjts.model, read by tools/bjt_models.py.
 # vceo, vebo (V), icmax (A, continuous collector current), ptot (W: TO-92 / TO-18 parts at 25 C
 # ambient, power parts TO-126 / TO-220 / TO-3 / TO-66 at 25 C case, i.e. on an ideal heatsink).
-# source: "sheet" = read from the datasheet named; "recalled" = the maker's sheet as recalled
-# when the table was written (2026-12-03), NOT yet checked against a sheet: verify before a
-# verdict hangs on it (electronics TODO bjt-ratings-verify).
+# source: "sheet" = read from the datasheet named (checked 2026-12-03, electronics TODO
+# bjt-ratings-verify; the maker of the model's SPICE line when its sheet could be found).
 # name	vceo	vebo	icmax	ptot	source
-2N2222	30	5	0.8	0.5	recalled: Philips 2N2222 (TO-18)
-2N2222A	40	6	1.0	0.625	recalled: Fairchild 2N2222A (TO-92)
-2N3904	40	6	0.2	0.625	recalled: Fairchild/onsemi 2N3904
-2N4401	40	6	0.6	0.625	recalled: Fairchild 2N4401
-2N5551	160	6	0.6	0.625	recalled: onsemi 2N5551 (LTspice's Vceo=180 is its VCBO)
-BC107B	45	6	0.1	0.3	recalled: Philips BC107 (TO-18)
-BC109C	20	5	0.1	0.3	recalled: Philips BC109 (TO-18)
-BC337-25	45	5	0.8	0.625	recalled: Philips BC337
-BC337-40	45	5	0.8	0.625	recalled: Philips BC337
-BC546B	65	6	0.1	0.5	recalled: Philips BC546
-BC546C	65	6	0.1	0.5	recalled: Philips BC546
-BC547A	45	6	0.1	0.5	recalled: Philips BC547 (LTspice's Vceo=50 is its VCBO)
-BC547B	45	6	0.1	0.5	recalled: Philips BC547
-BC547C	45	6	0.1	0.5	recalled: Philips BC547
-BC548B	30	5	0.1	0.5	recalled: Philips BC548
-BC548C	30	5	0.1	0.5	recalled: Philips BC548
-BC550C	45	5	0.1	0.5	recalled: Philips BC550
-BD135	45	5	1.5	12.5	recalled: ST BD135 (case 25 C)
-BD139	80	5	1.5	12.5	recalled: ST BD139 (case 25 C)
-TIP31C	100	5	3	40	recalled: TI/onsemi TIP31C (case 25 C)
-TIP41C	100	5	6	65	recalled: TI/onsemi TIP41C (case 25 C)
-2N3055	60	7	15	115	recalled: onsemi 2N3055 (case 25 C)
+2N2222	30	5	0.8	0.5	sheet: Philips 2N2222;2N2222A product specification 1997 May 29 (TO-18)
+2N2222A	40	6	1.0	0.625	sheet: Fairchild PN2222A Rev. 1.1.0 (onsemi pn2222a-d; TO-92)
+2N3904	40	6	0.2	0.625	sheet: onsemi/Fairchild 2N3904 (2n3904-d)
+2N4401	40	6	0.6	0.625	sheet: onsemi 2N4401 (2n4401-d)
+2N5551	160	6	0.6	0.625	sheet: onsemi 2N5551 Rev. 7, Jan 2026 (2N5551T-D)
+BC107B	45	6	0.1	0.3	sheet: Philips BC107;BC108;BC109 product specification 1997 Sep 03
+BC109C	20	5	0.1	0.3	sheet: Philips BC107;BC108;BC109 product specification 1997 Sep 03
+BC337-25	45	5	0.5	0.625	sheet: Philips BC337 product specification 1999 Apr 15 (IC 500 mA; onsemi gives 800 mA)
+BC337-40	45	5	0.5	0.625	sheet: Philips BC337 product specification 1999 Apr 15 (IC 500 mA; onsemi gives 800 mA)
+BC546B	65	6	0.1	0.5	sheet: Philips BC546;BC547 product specification 2004 Nov 25
+BC546C	65	6	0.1	0.5	sheet: Philips BC546;BC547 product specification 2004 Nov 25
+BC547A	45	6	0.1	0.5	sheet: Philips BC546;BC547 product specification 2004 Nov 25
+BC547B	45	6	0.1	0.5	sheet: Philips BC546;BC547 product specification 2004 Nov 25
+BC547C	45	6	0.1	0.5	sheet: Philips BC546;BC547 product specification 2004 Nov 25
+BC548B	30	5	0.1	0.5	sheet: Fairchild BC546-BC550 Rev. A2, Aug 2002 (no Philips BC548 sheet found)
+BC548C	30	5	0.1	0.5	sheet: Fairchild BC546-BC550 Rev. A2, Aug 2002 (no Philips BC548 sheet found)
+BC550C	45	5	0.1	0.5	sheet: Philips BC549;BC550 product specification 1999 Apr 22
+BD135	45	5	1.5	12.5	sheet: onsemi BD135G/BD137G/BD139G (bd135-d; case 25 C)
+BD139	80	5	1.5	12.5	sheet: onsemi BD135G/BD137G/BD139G (bd135-d; case 25 C)
+TIP31C	100	5	3	40	sheet: onsemi TIP31G..TIP32CG (tip31a-d; case 25 C)
+TIP41C	100	5	6	65	sheet: onsemi TIP41G..TIP42CG (tip41a-d; case 25 C)
+2N3055	60	7	15	115	sheet: onsemi 2N3055/MJ2955 (2n3055-d; case 25 C)
 40250	40	5	4	29	sheet: Central 40250 R0, 2019 (tools/bjt_models/datasheet_bjt.lib)
 S9013H	20	5	0.5	0.625	sheet: Fairchild SS9013 Rev. A4 p. 1 (solder_station/datasheets/SS9013-1012678.pdf)
-2N2907	40	5	0.6	0.4	recalled: Philips 2N2907 (TO-18)
-2N2907A	60	5	0.6	0.4	recalled: Philips 2N2907A (TO-18)
-2N3906	40	5	0.2	0.625	recalled: Fairchild/onsemi 2N3906
-2N4403	40	5	0.6	0.625	recalled: Fairchild 2N4403
-2N5401	150	5	0.6	0.625	recalled: onsemi 2N5401
-BC177	45	5	0.1	0.3	recalled: Philips BC177 (TO-18)
-BC327-25	45	5	0.8	0.625	recalled: Philips BC327
-BC327-40	45	5	0.8	0.625	recalled: Philips BC327
-BC556B	65	5	0.1	0.5	recalled: Philips BC556
-BC556C	65	5	0.1	0.5	recalled: Philips BC556
-BC557A	45	5	0.1	0.5	recalled: Philips BC557
-BC557B	45	5	0.1	0.5	recalled: Philips BC557
-BC557C	45	5	0.1	0.5	recalled: Philips BC557
-BC558B	30	5	0.1	0.5	recalled: Philips BC558
-BC558C	30	5	0.1	0.5	recalled: Philips BC558
-BC560C	45	5	0.1	0.5	recalled: Philips BC560
-BD136	45	5	1.5	12.5	recalled: ST BD136 (case 25 C)
-BD140	80	5	1.5	12.5	recalled: ST BD140 (case 25 C)
-TIP32C	100	5	3	40	recalled: TI/onsemi TIP32C (case 25 C)
-TIP42C	100	5	6	65	recalled: TI/onsemi TIP42C (case 25 C)
+2N2907	40	5	0.6	0.4	sheet: ST/onsemi 2N2907A for VEBO and IC; Ptot 0.4 W from Philips 2N2907;2N2907A 1997 May 30 (read through a mirror summary, not the PDF)
+2N2907A	60	5	0.6	0.4	sheet: onsemi 2N2907A (VCEO, VEBO, IC); Ptot 0.4 W from Philips 2N2907;2N2907A 1997 May 30 (read through a mirror summary; onsemi gives 0.5 W)
+2N3906	40	5	0.2	0.625	sheet: onsemi 2N3906 (2n3906-d)
+2N4403	40	5	0.6	0.625	sheet: onsemi 2N4403 (2n4403-d)
+2N5401	150	5	0.6	0.625	sheet: Fairchild/onsemi 2N5401 (2n5401-d)
+BC177	45	5	0.1	0.3	sheet: Philips BC177 product specification 1997 Jun 04
+BC327-25	45	5	0.5	0.625	sheet: Philips BC327 product specification 1999 Apr 15 (IC 500 mA; onsemi gives 800 mA)
+BC327-40	45	5	0.5	0.625	sheet: Philips BC327 product specification 1999 Apr 15 (IC 500 mA; onsemi gives 800 mA)
+BC556B	65	5	0.1	0.5	sheet: Philips BC556;BC557;BC558 product specification 1997 Mar 27
+BC556C	65	5	0.1	0.5	sheet: Philips BC556;BC557;BC558 product specification 1997 Mar 27
+BC557A	45	5	0.1	0.5	sheet: Philips BC556;BC557;BC558 product specification 1997 Mar 27
+BC557B	45	5	0.1	0.5	sheet: Philips BC556;BC557;BC558 product specification 1997 Mar 27
+BC557C	45	5	0.1	0.5	sheet: Philips BC556;BC557;BC558 product specification 1997 Mar 27
+BC558B	30	5	0.1	0.5	sheet: Philips BC556;BC557;BC558 product specification 1997 Mar 27
+BC558C	30	5	0.1	0.5	sheet: Philips BC556;BC557;BC558 product specification 1997 Mar 27
+BC560C	45	5	0.1	0.5	sheet: Fairchild BC556-BC560 Rev. A2, Aug 2002 (no Philips BC560 sheet found)
+BD136	45	5	1.5	12.5	sheet: Fairchild/onsemi BD136/BD138/BD140 (bd136-d; case 25 C)
+BD140	80	5	1.5	12.5	sheet: Fairchild/onsemi BD136/BD138/BD140 (bd136-d; case 25 C)
+TIP32C	100	5	3	40	sheet: onsemi TIP31G..TIP32CG (tip31a-d; case 25 C)
+TIP42C	100	5	6	65	sheet: onsemi TIP41G..TIP42CG (tip41a-d; case 25 C)

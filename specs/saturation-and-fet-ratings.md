@@ -111,8 +111,11 @@ diode" left out). With Ratings off the part is as before.
 IRF540N, IRFZ44N, IRLZ44N, IRF3205, IRF740, IRF840) and 3 P channel (BS250, IRF9540N, IRF4905).
 Each gives `RDSon` (the sheet's RDS(on) max at VGS 10 V, which is what SimulIDE's RDSon means),
 `Threshold` (VGS(th) typical), `Cgs` = Ciss − Crss and `Cgd` = Crss (constant), P channel, and
-the ratings VDS, VGS, ID, IDM, Ptot. All recalled from the makers' sheets on 2026-12-03, to be
-checked (electronics TODO `bjt-ratings-verify`).
+the ratings VDS, VGS, ID, IDM, Ptot. Written from memory, then checked against the makers' sheets
+on 2026-12-03 (electronics TODO `bjt-ratings-verify`; each line of the model files names its sheet).
+Corrected: BS250 IDM 0.6 → 3 A and Ptot 0.83 → 0.7 W, AO3400 ID 5.7 → 5.8 A (5.7 is the AO3400A),
+JFETs 2N5484/5/6 and 2N5460 Ptot 0.31 → 0.35 W, MMBF5103 25 V / 10 mA / 0.225 W → 40 V / 50 mA /
+0.35 W. The channel values (RDSon, threshold, capacitances) were not part of the check.
 
 - `Model` is the first property; a new part is **Custom** (RDSon 1 Ω, Threshold 3 V, as before),
   and Custom is not saved, so circuits from before the list save byte-identical.
@@ -188,6 +191,8 @@ create-circuit #622, so it opens as Custom; re-saved, it now keeps the 2N5484's 
 Saturation costs nothing measurable, even saturating every switching cycle (the 1 % band keeps
 re-stamps to a few per cycle). The UJT circuit scatters ±10 % from run to run in both builds. With
 everything off the reference board is 2–4 % slower than the old build: the files changed here are
-compiled without a matching PGO profile (`specs/pgo-build.md`); rerun `tools/pgo_build.sh` after the
-merge to check. The MOSFET Ratings check with its body diode costs about 7 % on the reference board
+compiled without a matching PGO profile (`specs/pgo-build.md`). Checked 2026-12-03 after
+`tools/pgo_build.sh` on the merge (two interleaved rounds of 3 runs, everything off): the new build is
+now as fast or faster than the old one (board_ref 2.63–2.67 against 2.68–2.73 s, LC tank 15.2 against
+16.4–16.8 s, JFET Colpitts 1.92 against 2.03 s), so the gap was the missing profile. The MOSFET Ratings check with its body diode costs about 7 % on the reference board
 (one more nonlinear element on the switch node).

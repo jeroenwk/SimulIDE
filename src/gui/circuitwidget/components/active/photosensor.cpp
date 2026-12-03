@@ -44,7 +44,7 @@ QHash<QString, photodiodeData_t> Photodiode::m_models = {
 };
 static const double s_vt = 0.025865;   // eDiode's thermal voltage
 QHash<QString, phototranData_t> Phototransistor::m_models = {
-    //               sens (base) gain  IS      BVceo  Cje      Cjc     VCEO, IC, Ptot [DOC: Vishay BPW85 sheet, recalled 2026-12-03]
+    //               sens (base) gain  IS      BVceo  Cje      Cjc     VCEO, IC, Ptot [DOC: Vishay BPW85 Rev. 2.1, 04-Aug-14 (doc 81531) p. 1, checked 2026-12-03; Ptot at Tamb <= 55 C]
     { "BPW85A",    { 4.2e-9,  500,  1e-13,  70,  60e-12,  6e-12, 70, 0.05, 0.1 } },
     { "BPW85B",    { 7.3e-9,  500,  1e-13,  70,  60e-12,  6e-12, 70, 0.05, 0.1 } },
     { "BPW85C",    { 14.6e-9, 500,  1e-13,  70,  60e-12,  6e-12, 70, 0.05, 0.1 } },

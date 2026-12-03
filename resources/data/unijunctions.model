@@ -6,7 +6,7 @@
      Fitted to the guaranteed datasheet limits (tests/regress/test_unijunction.py).
      Ratings (specs/saturation-and-fet-ratings.md § 7): iav (A, DC / RMS emitter or anode current), ipk (A,
      repetitive peak: 2N6027/8 ITRM 1 A at 100 us, 2N2646 2 A at 10 us), vmax (V: PUT anode-cathode,
-     UJT interbase), ptot (W): as recalled on 2026-12-03, not checked yet (TODO transistor-ratings-verify). -->
+     UJT interbase), ptot (W): checked on 2026-12-03 against onsemi 2N6027/D and Comset 2N2646/2647. -->
 <itemlib>
     <itemset type="put">
         <!-- onsemi 2N6027/D rev 6 (2006): IP <= 2 uA (RG 1M), <= 5 uA (10k); VT 0.2-1.6 V (1M),
