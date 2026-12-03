@@ -8,6 +8,7 @@
 #include <QDebug>
 #include <QDomDocument>
 #include <limits>
+#include <cmath>
 
 #include "e-bjt.h"
 #include "e-pin.h"
@@ -316,8 +317,16 @@ void eBJT::setGain( double gain )
 void eBJT::setThreshold( double vCrit )
 {
     if( qAbs( vCrit-m_vCrit ) > 1e-5 ) toCustom("Vcrit");   // 10 uV: IS within 0.04 %
+    // IS within setSatCur()'s limits: a threshold of 1 kV gave IS = 0 (underflow), a breakdown
+    // offset of -inf and NaN voltages; the solver then never converged (specs/part-ratings.md 0a)
+    double is = m_vt/(qExp( qMin( vCrit/m_vt, 700.0 ) )*qSqrt(2));
+    if( is < 1e-20 || is > 1e-6 ){
+        is = qBound( 1e-20, is, 1e-6 );
+        vCrit = m_vt*qLn( m_vt/(qSqrt(2)*is) );
+        qDebug() << "[eBJT]" << m_elmId << "Threshold clamped to" << vCrit << "V (IS" << is << "A)";
+    }
     m_vCrit = vCrit;
-    m_satCur = m_vt/(qExp( vCrit/m_vt )*qSqrt(2));
+    m_satCur = is;
     setBvceo( m_bvceo );   // The breakdown knees depend on m_satCur
     setBvebo( m_bvebo );
     m_changed = true;
@@ -383,7 +392,8 @@ double eBJT::limitBreak( double vnew, double vold, double ofset )
         }
         else v = m_vt*qLn( v/m_vt );
     }
-    return v + ofset;
+    v += ofset;
+    return std::isfinite( v ) ? v : vold;
 }
 
 void eBJT::toCustom( const char* prop )

@@ -280,7 +280,7 @@ static QString knownName( Component* c, Pin* p )
         { "JFET",    { {"Dren","D"}, {"Sour","S"}, {"Gate","G"} } },
         { "BJT",     { {"collector","C"}, {"emiter","E"}, {"base","B"} } },
         { "SCR",     { {"lPin","A"}, {"rPin","K"}, {"gPin","G"} } },
-        { "Triac",   { {"lPin","MT1"}, {"rPin","MT2"}, {"gPin","G"} } },
+        { "Triac",   { {"lPin","MT2"}, {"rPin","MT1"}, {"gPin","G"} } },   // triac.cpp: lPin = MT2, the gate on MT1
         { "Diode",   { {"lPin","A"}, {"rPin","K"} } },
         { "Zener",   { {"lPin","A"}, {"rPin","K"} } },
         { "Led",     { {"lPin","A"}, {"rPin","K"} } },
