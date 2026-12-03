@@ -14,6 +14,7 @@
 #include <QPushButton>
 
 #include "propdialog.h"
+#include "inspector.h"
 #include "triggereditor.h"
 #include "component.h"
 #include "circuit.h"
@@ -141,6 +142,13 @@ void PropDialog::setComponent( CompBase* comp, bool isComp )
             }
             tabList->addTab( groupWidget, group.name );
     }   }
+    if( isComp )                                              // Inspect (specs/live-inspect.md): its own grid
+        if( Component* c = dynamic_cast<Component*>( comp ) )
+            if( c->getPropGroup("Inspect") ){                 // Before BOM, like its property group
+                int at = tabList->count();
+                for( int i=0; i<tabList->count(); ++i ) if( tabList->widget( i )->objectName() == "BOM" ){ at = i; break; }
+                tabList->insertTab( at, new InspectTab( tabList, c ), tr("Inspect") );
+            }
     if( isComp )                                              // Triggers (specs/triggers.html §4), before Keyboard
         if( Component* c = dynamic_cast<Component*>( comp ) )
             if( TriggerTab::wanted( c ) ){

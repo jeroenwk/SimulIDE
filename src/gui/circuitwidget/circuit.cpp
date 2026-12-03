@@ -15,6 +15,7 @@
 
 #include "keyboardcontroller.h"
 #include "circuit.h"
+#include "inspector.h"
 #include "appfonts.h"
 #include "instrumentview.h"
 #include "theme.h"
@@ -677,6 +678,7 @@ Component* Circuit::createItem( QString type, QString id, bool map )
         comp = item->createItemFnPtr()( type, id );
         break;
     }
+    if( comp && Inspector::supports( comp ) ) comp->addInspectProps();   // specs/live-inspect.md
     if( comp ) comp->addBomProps();   // After the part's own groups (specs/parts-pane.md §3.1)
     if( map ) m_compMap[id] = comp;
     return comp;
@@ -1404,7 +1406,7 @@ void Circuit::keyPressEvent( QKeyEvent* event )
         return;
     }
     int key = event->key();
-    if( key == Qt::Key_Alt ) updtLockHover( true );
+    if( key == Qt::Key_Alt ){ updtLockHover( true ); Inspector::self()->poll( true ); }
 
     if( ( !m_conStarted || KeyboardController::self()->drawing() )   // K9b: its own wire
      && KeyboardController::self()->keyPress( event ) )
@@ -1525,7 +1527,7 @@ void Circuit::keyPressEvent( QKeyEvent* event )
 
 void Circuit::keyReleaseEvent( QKeyEvent* event )
 {
-    if( event->key() == Qt::Key_Alt ) updtLockHover( false );
+    if( event->key() == Qt::Key_Alt ){ updtLockHover( false ); if( !Inspector::self()->shownOn() ) Inspector::self()->clear(); }
     KeyboardController::self()->keyRelease( event );     // Shift up: a selection rectangle ends
     if( !event->isAutoRepeat()
      && !( event->modifiers() & Qt::ControlModifier ) )  // Deliver Key events ( switches )

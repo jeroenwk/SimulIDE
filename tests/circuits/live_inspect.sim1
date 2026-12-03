@@ -1,0 +1,65 @@
+<circuit version="1.1.0-SR2" rev="261203" stepSize="1000000" stepsPS="1000000" NLsteps="100000" reaStep="1000000" animate="0" >
+
+<item itemtype="Battery" CircId="Battery-1" mainComp="false" ShowProp="Voltage" Show_id="false" Show_Val="true" Pos="0,0" rotation="-270" hflip="1" vflip="1" label="B1" idLabPos="-18,-22" labelrot="0" valLabPos="-6.5,14" valLabRot="0" labelAuto="true" Voltage="9 V" Resistance="1 mΩ" />
+
+<item itemtype="Resistor" CircId="Resistor-2" mainComp="false" ShowProp="Resistance" Show_id="false" Show_Val="true" Pos="64,-64" rotation="0" hflip="1" vflip="1" label="R1" idLabPos="-16,-24" labelrot="0" valLabPos="-8,8.5" valLabRot="0" labelAuto="true" Resistance="1 kΩ" Cp="0 pF" />
+
+<item itemtype="Led" CircId="Led-3" mainComp="false" Show_id="false" Show_Val="false" Pos="128,0" rotation="90" hflip="1" vflip="1" label="D1" idLabPos="-16,-24" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" Color="Yellow" Grounded="false" Show_State="false" Threshold="2.4 V" MaxCurrent="30 mA" PeakCurrent="0 mA" Resistance="0.6 Ω" Cj0="0 pF" Vj="0.7 V" Mj="0.33" />
+
+<item itemtype="Resistor" CircId="Resistor-4" mainComp="false" ShowProp="Resistance" Show_id="false" Show_Val="true" Pos="200,-64" rotation="0" hflip="1" vflip="1" label="RB" idLabPos="-16,-24" labelrot="0" valLabPos="-13,8.5" valLabRot="0" labelAuto="true" Resistance="100 kΩ" Cp="0 pF" />
+
+<item itemtype="BJT" CircId="BJT-5" mainComp="false" Show_id="false" Show_Val="false" Pos="264,-64" rotation="0" hflip="1" vflip="1" label="Q1" idLabPos="18,0" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" Model="Custom" PNP="false" Gain="100" Vcrit="0.670736 V" IS="1e-13 A" VA="0 V" BVceo="0 V" BVebo="0 V" Show_State="true" Cje="0 pF" Vje="0.7 V" Mje="0.33" Cjc="0 pF" Vjc="0.7 V" Mjc="0.33" inspectVScope="true" inspectIScope="true" />
+
+<item itemtype="Resistor" CircId="Resistor-6" mainComp="false" ShowProp="Resistance" Show_id="false" Show_Val="true" Pos="272,-136" rotation="90" hflip="1" vflip="1" label="RC" idLabPos="-16,-24" labelrot="0" valLabPos="-8,8.5" valLabRot="0" labelAuto="true" Resistance="1 kΩ" Cp="0 pF" />
+
+<item itemtype="Capacitor" CircId="Capacitor-7" mainComp="false" ShowProp="Capacitance" Show_id="false" Show_Val="true" Pos="336,0" rotation="90" hflip="1" vflip="1" label="C1" idLabPos="-16,-24" labelrot="0" valLabPos="-10,12" valLabRot="0" labelAuto="true" Capacitance="10 µF" Resistance="1 µΩ" InitVolt="0 V" MaxVolt="0 V" ChargeScale="0 V" LogCharge="false" ReaStep="0 ns" inspectVScope="true" inspectIScope="true" />
+
+<item itemtype="Ground" CircId="Ground-8" mainComp="false" Show_id="false" Show_Val="false" Pos="0,72" rotation="0" hflip="1" vflip="1" label="G" idLabPos="-16,8" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" />
+
+<item itemtype="Node" CircId="Node-9" mainComp="false" Pos="64,56" />
+
+<item itemtype="Node" CircId="Node-10" mainComp="false" Pos="104,-64" />
+
+<item itemtype="Node" CircId="Node-11" mainComp="false" Pos="32,56" />
+
+<item itemtype="Node" CircId="Node-12" mainComp="false" Pos="24,-64" />
+
+<item itemtype="Node" CircId="Node-13" mainComp="false" Pos="272,-96" />
+
+<item itemtype="Node" CircId="Node-14" mainComp="false" Pos="16,56" />
+
+<item itemtype="Connector" uid="Connector-4" startpinid="Battery-1-rPin" endpinid="Node-9-1" pointList="0,16,0,56,64,56" />
+
+<item itemtype="Connector" uid="Connector-5" startpinid="Led-3-rPin" endpinid="Node-9-0" pointList="128,16,128,56,64,56" />
+
+<item itemtype="Connector" uid="Connector-7" startpinid="Node-10-1" endpinid="Resistor-4-lPin" pointList="104,-64,184,-64" />
+
+<item itemtype="Connector" uid="Connector-8" startpinid="Resistor-2-rPin" endpinid="Node-10-0" pointList="80,-64,104,-64" />
+
+<item itemtype="Connector" uid="Connector-9" startpinid="Node-10-2" endpinid="Led-3-lPin" pointList="104,-64,128,-64,128,-16" />
+
+<item itemtype="Connector" uid="Connector-10" startpinid="Resistor-4-rPin" endpinid="BJT-5-base" pointList="216,-64,248,-64" />
+
+<item itemtype="Connector" uid="Connector-11" startpinid="BJT-5-emiter" endpinid="Node-11-1" pointList="272,-48,272,56,32,56" />
+
+<item itemtype="Connector" uid="Connector-12" startpinid="Node-9-2" endpinid="Node-11-0" pointList="64,56,32,56" />
+
+<item itemtype="Connector" uid="Connector-15" startpinid="Resistor-6-lPin" endpinid="Node-12-1" pointList="272,-152,24,-152,24,-64" />
+
+<item itemtype="Connector" uid="Connector-16" startpinid="Battery-1-lPin" endpinid="Node-12-0" pointList="0,-16,0,-64,24,-64" />
+
+<item itemtype="Connector" uid="Connector-17" startpinid="Node-12-2" endpinid="Resistor-2-lPin" pointList="24,-64,48,-64" />
+
+<item itemtype="Connector" uid="Connector-18" startpinid="Capacitor-7-lPin" endpinid="Node-13-1" pointList="336,-16,336,-96,272,-96" />
+
+<item itemtype="Connector" uid="Connector-19" startpinid="Resistor-6-rPin" endpinid="Node-13-0" pointList="272,-120,272,-96" />
+
+<item itemtype="Connector" uid="Connector-20" startpinid="Node-13-2" endpinid="BJT-5-collector" pointList="272,-96,272,-80" />
+
+<item itemtype="Connector" uid="Connector-21" startpinid="Capacitor-7-rPin" endpinid="Node-14-1" pointList="336,16,336,56,16,56" />
+
+<item itemtype="Connector" uid="Connector-22" startpinid="Node-11-2" endpinid="Node-14-0" pointList="32,56,16,56" />
+
+<item itemtype="Connector" uid="Connector-23" startpinid="Node-14-2" endpinid="Ground-8-Gnd" pointList="16,56,0,56" />
+
+</circuit>

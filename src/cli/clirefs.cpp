@@ -225,7 +225,7 @@ QJsonObject compJson( Component* c, bool detail, bool all )
     QJsonArray props;
     for( propGroup& group : *c->properties() )
     {
-        bool hiddenGroup = group.flags & groupHidden;
+        bool hiddenGroup = ( group.flags & groupHidden ) && group.name != "Inspect";   // Inspect: its own tab (InspectTab)
         if( hiddenGroup && !all ) continue;
         // Generic bookkeeping of every component (uid, position, label placement,
         // board placement): covered by other commands, not useful to list

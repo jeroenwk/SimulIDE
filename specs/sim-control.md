@@ -73,7 +73,10 @@ canvas does not have focus, i.e. after a start, until the canvas is given focus 
   component list, the file browser: running or paused, they leave these keys to the simulation,
   user 2026-11-21), an editable combo such as the speed or skip box
   (`CircuitWidget::keysToSim`).
-- At start, the canvas is cleared of focus (`clearFocus()`) and the keyboard cursor is hidden.
+- At start, the canvas is cleared of focus and the keyboard cursor is hidden, and the **stop
+  button** gets the focus (`CircuitWidget::focusStop`, user 2026-12-03: before, nothing had it
+  and the skip box's frame read as a focused field). Space and the arrows still reach the
+  window filter first, so the focused button is never pressed by them.
   A canvas mode in progress (wire drawing, network walk, value editing) is **not** ended yet
   (left out of phase 1): it waits until the canvas gets the focus back.
 - The canvas never takes focus when the mouse merely enters it, in any state (user,
@@ -93,11 +96,16 @@ canvas does not have focus, i.e. after a start, until the canvas is given focus 
   it does today (`KeyboardController::escKey`, `Circuit::keyPressEvent`): ends a link or a wire
   being drawn, leaves network mode or a value edit, clears the selection. When none of these
   applies (nothing in progress, nothing selected), it clears the canvas focus and the
-  simulation keys are active again; the skip box gets its blue frame again. So from a
+  simulation keys are active again; the stop button gets the focus and its blue frame again. So from a
   selected part it is Esc, Esc. That Esc never stops the simulation: only an Esc while the
   canvas has no focus does.
-- The toolbar shows which one has the keys: the skip box has a blue frame while the simulation
-  keys are active (`updtKeyOwner`, on every focus change).
+- The toolbar shows which one has the keys: the stop button has a blue frame while the simulation
+  keys are active (`updtKeyOwner`, on every focus change; before 2026-12-03 the frame was on the
+  skip box).
+- A pick or Enter in the speed or skip box, and Esc in either, hand the keys back the same way
+  (`focusStop`). While the text cursor is in one of them, the arrows edit it: ← / → move the
+  cursor, ↑ / ↓ and Page Up / Down do nothing (the combo no longer steps its list, which changed
+  the speed; ⌥↓ still opens the list).
 - F5 (start/stop) and F6 (pause/resume) are window shortcuts and work whatever has focus (D2).
 - At stop, the filter is removed; the canvas gets focus again only with a click.
 
@@ -112,10 +120,15 @@ Simulation keys (canvas not focused, §3.1); F5 and F6 work everywhere:
 | Space | start | pause | resume | cancel the skip, stay paused (D3) |
 | Esc | — | stop | stop | cancel the skip, stay paused; a second Esc stops (D3) |
 | ↑ / ↓ | change the skip interval (§3.3), in every state | | | |
-| → | start, skip one interval from t = 0, pause there (D4) | pause, skip forward | skip forward | ignored (no queue) |
-| ← | — | pause, skip back (phase 2) | skip back (phase 2) | ignored |
+| → | start, skip one interval from t = 0, pause there (D4) | speed: the next preset up | skip forward | ignored (no queue) |
+| ← | — | speed: the next preset down | skip back | ignored |
 
 - Shift, Option and Shift+Option on → / ← skip 5×, 10× and 100× the interval (D5).
+- **Speed while running** (user, 2026-12-03): → / ← step the speed box to the nearest preset
+  above / below the current speed (`CircuitWidget::stepSpeed`, as a pick in the box: saved with
+  the circuit, the skip interval follows). Skipping with the arrows is for a paused simulation
+  (pause first: Space). With a live-inspection popup up, ⌥→ / ⌥← do the same
+  (specs/live-inspect.md).
 - In phase 1, ← writes "Going back in time needs the history" in Messages.
 - **Auto-repeat**: holding → skips again after each skip has finished and its frame has been
   drawn; repeats that arrive during a skip are dropped, so releasing the key stops at once.

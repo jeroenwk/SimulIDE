@@ -139,6 +139,23 @@ class Component : public CompBase, public QGraphicsItem, public Updatable
         QString bomNotes()    { return m_bomNotes; }
         void setBomNotes( QString s )    { m_bomNotes = s; }
 
+        // Live inspection (specs/live-inspect.md): ⌥ held over the part while the simulation
+        // runs shows its voltage and current in a popup (Inspector). Group Inspect, before BOM
+        // (Circuit::createItem adds it to the parts Inspector::supports); defaults not saved
+        void addInspectProps();
+        bool inspectOn()  { return m_inspectOn; }
+        void setInspectOn( bool b )  { m_inspectOn = b; }
+        bool inspectV()   { return m_inspectV; }
+        void setInspectV( bool b )   { m_inspectV = b; }
+        bool inspectI()   { return m_inspectI; }
+        void setInspectI( bool b )   { m_inspectI = b; }
+        bool inspectVScope() { return m_inspectVScope; }      // In the popup's mini scope
+        void setInspectVScope( bool b ) { m_inspectVScope = b; }
+        bool inspectIScope() { return m_inspectIScope; }
+        void setInspectIScope( bool b ) { m_inspectIScope = b; }
+        QString inspectSpan() { return m_inspectSpan; }       // Mini scope span: "" = auto, "20ms"
+        void setInspectSpan( QString s ) { m_inspectSpan = s.trimmed(); }
+
         QString shownProperty() { return m_showProperty; }   // The value label's property, shown or not
 
         QPointF boardPos() { return m_boardPos; }
@@ -263,6 +280,12 @@ class Component : public CompBase, public QGraphicsItem, public Updatable
         QHash<QGraphicsItem*, QCursor> m_lockCursors;     // Cursors of its items before locking (put back on unlock)
         QList<QGraphicsItem*> lockItems();                 // Its items that show a cursor: not pins or controls
         QString m_bomMfr, m_bomMpn, m_bomSupplier, m_bomSpn, m_bomNotes;
+        bool m_inspectOn = true;
+        bool m_inspectV  = true;
+        bool m_inspectI  = true;
+        bool m_inspectVScope = false;
+        bool m_inspectIScope = false;
+        QString m_inspectSpan;
         void lockedMenu( QGraphicsSceneContextMenuEvent* event );
         bool m_showId;
         bool m_showVal;

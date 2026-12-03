@@ -47,6 +47,11 @@ class CircuitWidget : public QWidget
         void updateLock();      // Each frame: the "step ×N" badge and the toggle
 
         void syncTimebase( uint64_t psPerSec );   // Show the simulation speed in the toolbar
+        // → / ← while playing, ⌥→ / ⌥← over an inspection popup: the next speed preset up or down,
+        // as picked from the speed box (false: already at the end)
+        bool stepSpeed( int dir );
+        // The keyboard focus to the stop button (start, Esc on the canvas, a speed or skip box done)
+        void focusStop();
         void syncSkip( uint64_t ps );             // Show the skip interval in the toolbar (0 = 1 step)
         QToolBar* simToolBar() { return &m_simToolBar; }
         void updtBackAvail( bool announce );
@@ -153,7 +158,7 @@ class CircuitWidget : public QWidget
         bool simKey( class QKeyEvent* ev );  // Space, Esc, arrows: true when used
         bool fileKey( class QKeyEvent* ev, QWidget* to );  // Cmd+N / O / S and Shift+Cmd+S off the canvas and out of the code editor: true when it acted
         void logRunInfo( QString what );  // Speed, loads, FPS (the old info pane) in Messages
-        void updtKeyOwner();                 // Frame the skip box while the simulation has the keys
+        void updtKeyOwner();                 // Frame the stop button while the simulation has the keys
         bool m_simHasKeys = false;
 
         QSet<QString> m_loggedMsgs;  // Status messages (setMsg) already in Messages this run

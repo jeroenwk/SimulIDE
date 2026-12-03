@@ -177,6 +177,10 @@ class Simulator : public QObject
         // CLI averager reading a pin with no node, e.g. an unconnected gate output)
         void setStepWatch( eElement* el ) { m_stepWatch = el; }
         eElement* stepWatch() { return m_stepWatch; }
+        // Live inspection's mini scope (Inspector): told of every solved step while a part with a
+        // mini scope is hovered; one pointer test per step otherwise. GUI thread, worker idle
+        void setInspectWatch( eElement* el ) { m_inspectWatch = el; }
+        eElement* inspectWatch() { return m_inspectWatch; }
 
         // Circuit triggers (specs/triggers.html): the watch is told of each solved step while
         // watching is on (one test per step otherwise). trigStop() (worker) ends the run at the
@@ -289,6 +293,7 @@ class Simulator : public QObject
         eElement* m_nonLinear;
         eElement* m_settled = nullptr;
         eElement* m_stepWatch = nullptr;
+        eElement* m_inspectWatch = nullptr;
         SimWatch* m_simWatch = nullptr;
         bool      m_watching = false;
         volatile bool m_trigStop = false;

@@ -152,6 +152,7 @@ def test_off_warning(sim):
     b = back_btn()
     sim.check("off: ⏮ greyed out", 0 if b["enabled"] else 1, 1, absolute=0)
     sim.check("off: ⏮ tooltip says why", 1 if "AudioOut" in b["tooltip"] else 0, 1, absolute=0, note=b["tooltip"][-80:])
+    c("sim", "pause")                                  # Playing, ← changes the speed (2026-12-03): skip back is paused
     n = len(warnings())
     c("ui", "focus", "none")
     c("ui", "type", "Left", "--window")

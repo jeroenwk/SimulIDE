@@ -6,6 +6,7 @@
 #include <QJsonArray>
 #include <QMetaEnum>
 
+#include "inspector.h"
 #include "instrumentview.h"
 #include "uitheme.h"
 #include "cliapi.h"
@@ -149,6 +150,13 @@ QList<Setting>& settings()
     list.append({"capCharge", "circuit", "Show capacitor charge and inductor current: a gauge beside each capacitor, inductor and transformer coil; plates coloured by voltage, coils by current (see also read Cx / Lx / Tx).",
         [](){ return QJsonValue( ChargeView::self()->enabled() ); },
         []( QString v ){ ChargeView::self()->setEnabled( parseBool( v ) ); }});
+    list.append({"inspectOpacity", "circuit", "Live inspection (⌥ over a part): opacity of the popup's background in %, 10..100 (default 90); its colour follows the theme.",
+        [](){ return QJsonValue( Inspector::opacity() ); },
+        []( QString v ){
+            bool ok; int d = v.remove('%').trimmed().toInt( &ok );
+            if( !ok || d < 10 || d > 100 ) throw CliError("invalid opacity: "+v+" (10..100)" );
+            Inspector::setOpacity( d );
+        }});
     list.append({"partStatus", "circuit", "Show part states: badges above each part that reports its state (scripted cores: component.setStatus) and its outline in the most severe state's colour (see also: status).",
         [](){ return QJsonValue( StatusView::self()->enabled() ); },
         []( QString v ){ StatusView::self()->setEnabled( parseBool( v ) ); }});

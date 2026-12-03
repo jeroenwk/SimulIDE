@@ -217,6 +217,7 @@ void Simulator::runCircuit()
 void Simulator::runSettled()   // The step is solved: elements that asked see its final values
 {
     if( m_stepWatch ) addToSettled( m_stepWatch );
+    if( m_inspectWatch ) addToSettled( m_inspectWatch );
     if( !stepComplete() ) return;   // Left in the middle of the step: values not final. The list
                                     // stays: the step is finished in the next run
     eElement* el = m_settled;
@@ -342,6 +343,7 @@ void Simulator::resetSim()
     m_settledGen++;
     m_startSettle.clear();
     m_stepWatch = nullptr;
+    m_inspectWatch = nullptr;
     m_watching  = false;
     m_trigStop  = false;
     m_trigQuiet = 0;

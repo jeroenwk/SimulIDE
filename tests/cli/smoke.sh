@@ -628,6 +628,26 @@ check "...never blows"          'r["ok"]'                                  -- si
 check "...still 10 A, no state" 'abs(r["result"]["current"]+10) < 0.05 and "blown" not in r["result"]' -- read F1
 check "stop"                    'r["ok"]'                                  -- sim stop
 
+echo "Live inspection"
+# specs/live-inspect.md: the popup's text for a 2-pin and a 3-pin part; Inspect tab toggles
+check "new circuit"             'r["ok"]'                                  -- circuit new --discard
+cli comp add Battery --at 0,0 --label B1 Voltage=10 >/dev/null
+cli comp add Resistor --at 64,-48 --label R1 Resistance=1k >/dev/null
+cli comp add Resistor --at 128,0 --rot 90 --label R2 Resistance=1k >/dev/null
+cli comp add Ground --at 0,72 --label G >/dev/null
+for w in "B1.rPin R1.lPin" "R1.rPin R2.lPin" "R2.rPin G.Gnd" "B1.lPin G.Gnd"; do cli wire add $w >/dev/null 2>&1; done
+check "not while stopped"       'not r["ok"]'                              -- inspect R1
+check "run 1 ms"                'r["ok"]'                                  -- sim run --for 1ms
+check "R1: 5 V, 5 mA"           '"5.000 V" in r["result"]["text"] and "5.000 mA" in r["result"]["text"]' -- inspect R1
+check "Show voltage off"        'r["ok"]'                                  -- comp set R1 inspectV=false
+check "...current only"         '"V" not in r["result"]["text"].split("\n",1)[1] and "mA" in r["result"]["text"]' -- inspect R1
+check "battery: none"           'not r["ok"]'                              -- inspect B1
+check "mini scope on"           'r["ok"]'                                  -- comp set R2 inspectVScope=true inspectIScope=true inspectSpan=1ms
+check "...span kept"            '[p for p in r["result"]["properties"] if p["name"]=="inspectSpan"][0]["value"]=="1ms"' -- comp get R2
+check "popup shown (--show)"    'r["ok"] and "5.000 V" in r["result"]["text"]' -- inspect R2 --show
+check "hidden (--hide)"         'r["ok"] and not r["result"]["shown"]'     -- inspect --hide
+check "stop"                    'r["ok"]'                                  -- sim stop
+
 echo "Quit"
 check "quit"                    'r["ok"]'                                  -- quit --discard
 wait "$PID"

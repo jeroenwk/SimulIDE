@@ -895,6 +895,33 @@ void Component::lockedMenu( QGraphicsSceneContextMenuEvent* event )
     menu.exec( event->screenPos() );
 }
 
+// A bool property saved only when it differs from its default
+class InspectProp : public BoolProp<Component>
+{
+    public:
+        InspectProp( QString name, QString caption, Component* comp
+                   , bool (Component::*getter)(), void (Component::*setter)(bool), bool def=true )
+        : BoolProp<Component>( name, caption, "", comp, getter, setter ), m_def( def ){}
+
+        virtual QString toString() override
+        { QString v = getValStr(); return ( v == "true" ) == m_def ? "" : v; }
+    private:
+        bool m_def;
+};
+
+void Component::addInspectProps()
+{
+    if( getPropGroup("Inspect") ) return;
+    addPropGroup( { "Inspect", {
+new InspectProp("inspectOn", tr("Live inspection")     , this, &Component::inspectOn, &Component::setInspectOn ),
+new InspectProp("inspectV" , tr("Show voltage")        , this, &Component::inspectV,  &Component::setInspectV ),
+new InspectProp("inspectI" , tr("Show current")        , this, &Component::inspectI,  &Component::setInspectI ),
+new InspectProp("inspectVScope", tr("Voltage in mini scope"), this, &Component::inspectVScope, &Component::setInspectVScope, false ),
+new InspectProp("inspectIScope", tr("Current in mini scope"), this, &Component::inspectIScope, &Component::setInspectIScope, false ),
+new StrProp<Component>("inspectSpan", tr("Mini scope span"), "", this, &Component::inspectSpan, &Component::setInspectSpan ),
+    }, groupHidden } );   // Shown as its own tab (InspectTab: a Show / Mini scope grid)
+}
+
 void Component::addBomProps()
 {
     if( getPropGroup("BOM") ) return;
