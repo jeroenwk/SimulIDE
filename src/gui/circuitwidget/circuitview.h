@@ -35,6 +35,7 @@ class CircuitView : public QGraphicsView
 
         void mousePressEvent( QMouseEvent* event );
         void mouseMoveEvent( QMouseEvent* event );
+        void leaveEvent( QEvent* event ) override;
         void mouseReleaseEvent( QMouseEvent* event );
 
         void overrideCursor( const QCursor &cursor );

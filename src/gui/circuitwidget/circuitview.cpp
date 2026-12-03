@@ -18,6 +18,7 @@
 #include <QComboBox>
 
 #include "circuitview.h"
+#include "inspector.h"
 #include "simulator.h"
 #include "keytext.h"
 #include "exportdialog.h"
@@ -277,6 +278,13 @@ void CircuitView::mouseMoveEvent( QMouseEvent* event )
     }
     QGraphicsView::mouseMoveEvent( event );
     KeyboardController::self()->mouseMoved( event->pos() );
+    Inspector::self()->poll( event->modifiers() & Qt::AltModifier );   // ⌥: live inspection
+}
+
+void CircuitView::leaveEvent( QEvent* event )
+{
+    QGraphicsView::leaveEvent( event );
+    if( !Inspector::self()->shownOn() ) Inspector::self()->clear();
 }
 
 // Only a click gives the canvas the keyboard, never the mouse merely passing over it

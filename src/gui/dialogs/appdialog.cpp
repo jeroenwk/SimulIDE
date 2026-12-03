@@ -24,6 +24,8 @@
 #include <QDoubleSpinBox>
 #include "theme.h"
 #include "appdialog.h"
+#include "inspector.h"
+#include <QSpinBox>
 #include "mainwindow.h"
 #include "simulator.h"
 #include "circuit.h"
@@ -240,6 +242,19 @@ void AppDialog::buildColors()
     top->addWidget( m_themeBox, 1 );
     top->addWidget( reset );
     boxLayout->addLayout( top );
+
+    QHBoxLayout* insp = new QHBoxLayout;                      // Live inspection popup (specs/live-inspect.md)
+    QSpinBox* opac = new QSpinBox( colorsBox );
+    opac->setRange( 10, 100 );
+    opac->setSingleStep( 10 );
+    opac->setSuffix(" %");
+    opac->setValue( Inspector::opacity() );
+    opac->setToolTip( tr("Opacity of the ⌥ live-inspection popup's background (its colour follows the theme)") );
+    connect( opac, QOverload<int>::of( &QSpinBox::valueChanged ), []( int v ){ Inspector::setOpacity( v ); } );
+    insp->addWidget( new QLabel( tr("Inspect popup opacity"), colorsBox ) );
+    insp->addWidget( opac );
+    insp->addStretch( 1 );
+    boxLayout->addLayout( insp );
 
     // The swatches scroll in their own area, so the tab keeps a sensible height
     QScrollArea* scroll = new QScrollArea( colorsBox );

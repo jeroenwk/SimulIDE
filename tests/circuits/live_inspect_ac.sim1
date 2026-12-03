@@ -1,0 +1,31 @@
+<circuit version="1.1.0-SR2" rev="261203" stepSize="1000000" stepsPS="1000000" NLsteps="100000" reaStep="1000000" animate="0" >
+
+<item itemtype="WaveGen" CircId="WaveGen-1" mainComp="false" Show_id="false" Show_Val="false" Pos="0,0" rotation="0" hflip="1" vflip="1" label="W1" idLabPos="-64,-24" labelrot="0" valLabPos="-16,8" valLabRot="0" labelAuto="true" Out="true" Running="true" Wave_Type="Sine" Freq="1 Hz" Phase="0 _º" Steps="100 _Steps" Duty="50 _%" Always_On="true" Bipolar="false" Floating="false" Semi_Ampli="5 V" Mid_Volt="0 V" Out_Imped="0 Ω" />
+
+<item itemtype="Resistor" CircId="Resistor-2" mainComp="false" ShowProp="Resistance" Show_id="false" Show_Val="true" Pos="96,-32" rotation="0" hflip="1" vflip="1" label="R1" idLabPos="-16,-24" labelrot="0" valLabPos="-8,8.5" valLabRot="0" labelAuto="true" Resistance="1 kΩ" Cp="0 pF" inspectVScope="true" inspectIScope="true" />
+
+<item itemtype="Capacitor" CircId="Capacitor-3" mainComp="false" ShowProp="Capacitance" Show_id="false" Show_Val="true" Pos="160,16" rotation="90" hflip="1" vflip="1" label="C1" idLabPos="-16,-24" labelrot="0" valLabPos="-12.5,12" valLabRot="0" labelAuto="true" Capacitance="100 µF" Resistance="1 µΩ" InitVolt="0 V" MaxVolt="0 V" ChargeScale="0 V" LogCharge="false" ReaStep="0 ns" inspectVScope="true" inspectIScope="true" />
+
+<item itemtype="WaveGen" CircId="WaveGen-4" mainComp="false" Show_id="false" Show_Val="false" Pos="0,160" rotation="0" hflip="1" vflip="1" label="W2" idLabPos="-64,-24" labelrot="0" valLabPos="-16,8" valLabRot="0" labelAuto="true" Out="true" Running="true" Wave_Type="Sine" Freq="50 Hz" Phase="0 _º" Steps="100 _Steps" Duty="50 _%" Always_On="true" Bipolar="false" Floating="false" Semi_Ampli="5 V" Mid_Volt="0 V" Out_Imped="0 Ω" />
+
+<item itemtype="Resistor" CircId="Resistor-5" mainComp="false" ShowProp="Resistance" Show_id="false" Show_Val="true" Pos="96,128" rotation="0" hflip="1" vflip="1" label="R2" idLabPos="-16,-24" labelrot="0" valLabPos="-8,8.5" valLabRot="0" labelAuto="true" Resistance="1 kΩ" Cp="0 pF" inspectVScope="true" inspectIScope="true" inspectSpan="40ms" />
+
+<item itemtype="Capacitor" CircId="Capacitor-6" mainComp="false" ShowProp="Capacitance" Show_id="false" Show_Val="true" Pos="160,176" rotation="90" hflip="1" vflip="1" label="C2" idLabPos="-16,-24" labelrot="0" valLabPos="-8.5,12" valLabRot="0" labelAuto="true" Capacitance="2 µF" Resistance="1 µΩ" InitVolt="0 V" MaxVolt="0 V" ChargeScale="0 V" LogCharge="false" ReaStep="0 ns" inspectVScope="true" inspectIScope="true" inspectSpan="40ms" />
+
+<item itemtype="Ground" CircId="Ground-7" mainComp="false" Show_id="false" Show_Val="false" Pos="0,96" rotation="0" hflip="1" vflip="1" label="G1" idLabPos="-16,8" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" />
+
+<item itemtype="Ground" CircId="Ground-8" mainComp="false" Show_id="false" Show_Val="false" Pos="0,256" rotation="0" hflip="1" vflip="1" label="G2" idLabPos="-16,8" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" />
+
+<item itemtype="Connector" uid="Connector-1" startpinid="WaveGen-1-outnod" endpinid="Resistor-2-lPin" pointList="16,0,80,0,80,-32" />
+
+<item itemtype="Connector" uid="Connector-2" startpinid="Resistor-2-rPin" endpinid="Capacitor-3-lPin" pointList="112,-32,160,-32,160,0" />
+
+<item itemtype="Connector" uid="Connector-3" startpinid="Capacitor-3-rPin" endpinid="Ground-7-Gnd" pointList="160,32,160,80,0,80" />
+
+<item itemtype="Connector" uid="Connector-4" startpinid="WaveGen-4-outnod" endpinid="Resistor-5-lPin" pointList="16,160,80,160,80,128" />
+
+<item itemtype="Connector" uid="Connector-5" startpinid="Resistor-5-rPin" endpinid="Capacitor-6-lPin" pointList="112,128,160,128,160,160" />
+
+<item itemtype="Connector" uid="Connector-6" startpinid="Capacitor-6-rPin" endpinid="Ground-8-Gnd" pointList="160,192,160,240,0,240" />
+
+</circuit>

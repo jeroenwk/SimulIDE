@@ -35,6 +35,7 @@
 #include <QHBoxLayout>
 #include <cmath>
 #include "circuitwidget.h"
+#include "inspector.h"
 #include "keyboardcontroller.h"
 #include "keytext.h"
 #include "instrumentview.h"
@@ -107,11 +108,21 @@ class SpeedBox : public QComboBox
                 {
                     m_bad = false;
                     lineEdit()->setText( shownText() );
-                    lineEdit()->clearFocus();      // Back to the simulation keys
+                    CircuitWidget::self()->focusStop();   // Back to the simulation keys
                     return true;
                 }
             }
             return QComboBox::eventFilter( obj, ev );
+        }
+        // Typing in the box: ↑ ↓ (and page keys) don't step through the list, which would change the
+        // value under the cursor (user, 2026-12-03). ← → move the text cursor, as in any field
+        void keyPressEvent( QKeyEvent* e ) override
+        {
+            int k = e->key();
+            if( ( k == Qt::Key_Up || k == Qt::Key_Down || k == Qt::Key_PageUp || k == Qt::Key_PageDown )
+             && !( e->modifiers() & Qt::AltModifier ) )   // ⌥↓ still opens the list
+            { e->accept(); return; }
+            QComboBox::keyPressEvent( e );
         }
 
     private:
@@ -261,7 +272,12 @@ CircuitWidget::CircuitWidget( QWidget *parent  )
     newCircuit();
     m_infoWidget->setRate();
 }
-CircuitWidget::~CircuitWidget() { }
+CircuitWidget::~CircuitWidget()
+{
+    // The members (the toolbars) go before the child widgets, whose deletion moves the focus:
+    // updtKeyOwner() must not run on them then (it read a deleted toolbar: crash at quit)
+    disconnect( qApp, &QApplication::focusChanged, this, nullptr );
+}
 
 void CircuitWidget::clear()
 {
@@ -533,7 +549,7 @@ void CircuitWidget::createToolBars()
         Cli::setSimSpeed( ps );                        // Adjusts the step size if needed
         Circuit::self()->setChanged();                 // Speed is saved in the circuit
         skipFollowSpeed();
-        m_timebase->lineEdit()->clearFocus();
+        focusStop();
     });
     connect( m_timebase->lineEdit(), &QLineEdit::returnPressed, [this]()   // A typed speed
     {
@@ -549,7 +565,7 @@ void CircuitWidget::createToolBars()
         Circuit::self()->setChanged();
         skipFollowSpeed();
         m_timebase->setBad( false );
-        m_timebase->lineEdit()->clearFocus();
+        focusStop();
         if( !note.isEmpty() ) qInfo().noquote() << "Speed:" << note;
     });
     m_simRunItems << m_simToolBar.addWidget( m_timebase );
@@ -582,7 +598,7 @@ void CircuitWidget::createToolBars()
         qulonglong v = m_skipBox->itemData( i ).toULongLong();
         if( v == (qulonglong)-1 ) return;              // The typed entry
         setSkipInterval( v );
-        m_skipBox->lineEdit()->clearFocus();
+        focusStop();
     });
     connect( m_skipBox->lineEdit(), &QLineEdit::returnPressed, [this]()
     {
@@ -596,7 +612,7 @@ void CircuitWidget::createToolBars()
         }
         m_skipBox->setBad( false );
         setSkipInterval( ps );
-        m_skipBox->lineEdit()->clearFocus();
+        focusStop();
     });
     m_simRunItems << m_simToolBar.addWidget( m_skipBox );
     syncSkip( Simulator::self() ? Simulator::self()->skipInterval() : 1000000000 );
@@ -1051,6 +1067,7 @@ void CircuitWidget::powerCircOn()
     ChargeView::self()->attach();
     StatusView::self()->attach();
     EventLog::self()->attach();
+    Inspector::self()->attach();         // ⌥ over a part: live values (specs/live-inspect.md)
     m_loggedMsgs.clear();                // Status messages: once per run
     setSimExpanded( true );
     m_infoWidget->setSimState( InfoWidget::shownRunning );
@@ -1058,7 +1075,7 @@ void CircuitWidget::powerCircOn()
     updtSimClose();                      // Running: no ×
     updtBackAvail( false );              // Parts added since the load
     m_skipPreset = 0;                    // The interval as it is; the real speed moves it (§3.3)
-    m_circView.clearFocus();             // The simulation keys work (specs/sim-control.md §3.1)
+    focusStop();                         // The simulation keys work (specs/sim-control.md §3.1): the stop button has the focus
     updtKeyOwner();
 }
 
@@ -1068,6 +1085,7 @@ void CircuitWidget::powerCircOff()
         if( !Simulator::self()->isPaused() ) logRunInfo( tr("Stopped") );   // Paused: logged then
         Simulator::self()->stopSim();
     }
+    Inspector::self()->clear();
 
     powerCircAct->setIcon( QIcon(":/simplay.svg") );
     pauseSimAct->setIcon( QIcon(":/simpause.svg") );
@@ -1347,10 +1365,18 @@ bool CircuitWidget::simKey( QKeyEvent* ev )
             return true;
         }
         case Qt::Key_Right:
-            if( !SimSkip::self()->active() ) skipForward( factor );   // Repeats during a skip are dropped
-            return true;
         case Qt::Key_Left:
-            if( !SimSkip::self()->active() ) skipBack( factor );      // Held down: steps back as fast as it lands
+            // Playing: the speed, a preset up / down (user, 2026-12-03). Paused, or a skip under
+            // way: skip forward / back by the interval, as before
+            if( running && !sim->isPaused() && !SimSkip::self()->active() )
+            {
+                stepSpeed( key == Qt::Key_Right ? 1 : -1 );
+                return true;
+            }
+            if( key == Qt::Key_Right ){
+                if( !SimSkip::self()->active() ) skipForward( factor );   // Repeats during a skip are dropped
+            }
+            else if( !SimSkip::self()->active() ) skipBack( factor );     // Held down: steps back as fast as it lands
             return true;
     }
     return false;
@@ -1522,18 +1548,52 @@ void CircuitWidget::logRunInfo( QString what )
 // The skip box is framed while the simulation has the keys (specs/sim-control.md §3.1)
 void CircuitWidget::updtKeyOwner()
 {
-    if( !m_skipBox ) return;
+    QWidget* stop = m_simToolBar.widgetForAction( powerCircAct );
+    if( !stop ) return;
     bool sim = Simulator::self() && Simulator::self()->isRunning() && keysToSim();
     if( sim == m_simHasKeys ) return;
     m_simHasKeys = sim;
-    m_skipBox->setStyleSheet( sim ? "QComboBox { border: 2px solid #3d7fc4; border-radius: 4px; }" : "" );
-    m_skipBox->setToolTip( m_skipBox->toolTip().section("\n\n", 0, 0 )
+    // The stop button shows who has the keys (it has the focus): a blue frame while Space, Esc and
+    // the arrows control the simulation (user, 2026-12-03: before, the skip box had the frame,
+    // which looked like the focus was in it)
+    stop->setStyleSheet( sim ? "QToolButton { border: 2px solid #3d7fc4; border-radius: 4px; }" : "" );
+    powerCircAct->setToolTip( powerCircAct->text()
         +( sim ? "\n\n"+tr("Blue frame: Space, Esc and the arrows control the simulation now.") : "" ) );
+}
+
+// The keyboard focus to the stop button: the simulation keys work, nothing is being typed in
+void CircuitWidget::focusStop()
+{
+    m_circView.clearFocus();
+    KeyboardController::self()->setFocused( false );
+    QWidget* stop = m_simToolBar.widgetForAction( powerCircAct );
+    if( stop && stop->isVisible() ) stop->setFocus( Qt::OtherFocusReason );
+    else if( QWidget* f = QApplication::focusWidget() ) if( f->window() == window() ) f->clearFocus();
 }
 
 void CircuitWidget::simKeysBack()
 {
-    m_circView.clearFocus();                    // The skip box frame shows it
+    focusStop();                                // The stop button's frame shows it
+}
+
+bool CircuitWidget::stepSpeed( int dir )
+{
+    if( !m_timebase || !Simulator::self() ) return false;
+    uint64_t now = Simulator::self()->psPerSec();
+    uint64_t best = 0;
+    for( int i=0; i<m_timebase->count(); ++i )          // The nearest preset beyond the current speed
+    {
+        uint64_t ps = m_timebase->itemData( i ).toULongLong();
+        if( ps == 0 ) continue;                        // The "custom" entry
+        if( dir > 0 && ps > now && ( !best || ps < best ) ) best = ps;
+        if( dir < 0 && ps < now && ( !best || ps > best ) ) best = ps;
+    }
+    if( !best ) return false;
+    Cli::setSimSpeed( best );                          // As a pick in the box (activated)
+    syncTimebase( best );
+    Circuit::self()->setChanged();                     // Speed is saved in the circuit
+    skipFollowSpeed();
+    return true;
 }
 
 void CircuitWidget::syncTimebase( uint64_t psPerSec )

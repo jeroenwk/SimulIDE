@@ -23,6 +23,8 @@
 #include <cmath>
 
 #include "cliapi.h"
+#include "inspector.h"
+#include <QRegExp>
 #include "subcircuit.h"
 #include "clirefs.h"
 #include "circuit.h"
@@ -601,6 +603,26 @@ void CliApi::registerMeasure()
             list.append( o );
         }
         return list;
+    });
+
+    add("inspect", "inspect <comp> [--show [--scope]] | inspect --hide", "The live-inspection popup's text for a part (⌥ over it in the GUI; specs/live-inspect.md). --show: show the popup on the part without ⌥ until --hide (or the simulation stops); --scope: with the mini scope, as ⌥⇧.",
+        []( CliCtx& c ) -> QJsonValue
+    {
+        if( c.has("hide") ){ Inspector::self()->showOn( nullptr ); return QJsonObject{ {"shown", false} }; }
+        if( c.pos.isEmpty() ) throw CliError("missing component");
+        requireSim();
+        Component* comp = CliRefs::comp( c.pos[0] );
+        if( c.has("show") ){
+            if( !Inspector::supports( comp ) ) throw CliError( comp->getUid()+" has no live inspection" );
+            Inspector::self()->showOn( comp, c.flag("scope") );
+        }
+        if( !Inspector::supports( comp ) ) throw CliError( comp->getUid()+" has no live inspection" );
+        QString html = Inspector::readout( comp );
+        QString text = html;
+        text.replace("</b>", "\n").replace("</tr>", "\n").replace("<br>", "\n").replace("&nbsp;", " ");
+        text.remove( QRegExp("<[^>]*>") );
+        return QJsonObject{ {"uid", comp->getUid()}, {"enabled", comp->inspectOn()},
+                            {"text", text.trimmed()}, {"html", html} };
     });
 
     add("read", "read <comp> [comp ...]", "Readout of components: meters, probes, LEDs, resistors (current, power), scripted cores and parts built on them (state), and pin voltages.",
