@@ -63,6 +63,12 @@ Transformer::Transformer( QString type, QString id )
         new StrProp <Transformer>("Secondary", tr("Secondary"), ""
                                  , this, &Transformer::secondary, &Transformer::setSecondary, propNoCopy ),
 
+        new StrProp <Transformer>("PrimaryRes", tr("Primary Resistance (per coil, or the winding's)"), "Ω"
+                                 , this, &Transformer::primaryRes, &Transformer::setPrimaryRes ),
+
+        new StrProp <Transformer>("SecondaryRes", tr("Secondary Resistance (per coil, or the winding's)"), "Ω"
+                                 , this, &Transformer::secondaryRes, &Transformer::setSecondaryRes ),
+
         new DoubProp<Transformer>("CurrentScale", tr("Current gauge 100 % at (0 = circuit)"), "A"
                                  , this, &Transformer::currentScale, &Transformer::setCurrentScale ),
     },0 } );
@@ -218,6 +224,65 @@ void Transformer::setSecondary( QString s )
     createCoils();
 }
 
+// A resistance in ohm, with an optional SI prefix and unit: "66", "0.6 Ω", "600m", "1.2k"
+static double ohms( QString v, bool* ok )
+{
+    v = v.trimmed();
+    v.remove("Ω"); v.remove("ohm", Qt::CaseInsensitive);
+    v = v.trimmed();
+    double mult = 1;
+    if( v.endsWith("m") ){ mult = 1e-3; v.chop( 1 ); }
+    else if( v.endsWith("k") || v.endsWith("K") ){ mult = 1e3; v.chop( 1 ); }
+    double r = v.trimmed().toDouble( ok )*mult;
+    if( *ok && r < 0 ) *ok = false;
+    return r;
+}
+
+// Winding resistance into the coils' series resistors (e-coil.h): no node, no cost per step
+void Transformer::applyRes( winding_t* w )
+{
+    int n = w->coils.size();
+    QStringList vals = w->resDef.split( QRegExp("[,:]") );
+    for( QString& v : vals ) v = v.trimmed();
+    vals.removeAll("");
+
+    QVector<double> r( n, 0 );
+    bool ok = true;
+    if( vals.size() == 1 && n > 1 ){           // The winding's: split by turns
+        double total = ohms( vals.at(0), &ok );
+        double turns = 0;
+        for( eCoil* c : w->coils ) turns += qAbs( c->relation );
+        for( int i=0; i<n && ok && turns > 0; ++i ) r[i] = total*qAbs( w->coils.at(i)->relation )/turns;
+    }
+    else if( vals.size() == n ){
+        for( int i=0; i<n && ok; ++i ) r[i] = ohms( vals.at(i), &ok );
+    }
+    else if( !vals.isEmpty() ) ok = false;
+
+    if( !ok ){
+        qWarning() << "[Transformer]" << m_id << "winding resistance" << w->resDef
+                   << ": one value per coil (" << n << ") or one for the winding, in ohm; none used";
+        r.fill( 0 );
+    }
+    for( int i=0; i<n; ++i ) w->coils.at(i)->setWindingRes( r[i] );
+}
+
+void Transformer::setPrimaryRes( QString r )
+{
+    if( m_primary.resDef == r ) return;
+    if( Simulator::self()->isRunning() ) CircuitWidget::self()->powerCircOff();
+    m_primary.resDef = r;
+    applyRes( &m_primary );
+}
+
+void Transformer::setSecondaryRes( QString r )
+{
+    if( m_secondary.resDef == r ) return;
+    if( Simulator::self()->isRunning() ) CircuitWidget::self()->powerCircOff();
+    m_secondary.resDef = r;
+    applyRes( &m_secondary );
+}
+
 void Transformer::setCoupCoeff( double c )
 {
     if( m_coupCoeff == c ) return;
@@ -247,6 +312,9 @@ void Transformer::createCoils()
 
     if( secTopo == m_secondary.topology ) modify( &m_secondary );
     else                                  create( &m_secondary );
+
+    applyRes( &m_primary );
+    applyRes( &m_secondary );
 
     buildGauges();
 }

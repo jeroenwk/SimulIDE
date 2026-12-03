@@ -35,6 +35,7 @@ class Transformer : public Component, public eElement
         struct winding_t
         {
             QString definition;
+            QString resDef;     // Winding resistance(s), ohm
             QString topology;
             QString prefix;
             QList<Pin*>   pins;
@@ -66,6 +67,13 @@ class Transformer : public Component, public eElement
         QString secondary() { return m_secondary.definition; }
         void setSecondary( QString s );
 
+        // Winding resistance (ohm, specs/part-ratings.md § 6): one value per coil in the layout of
+        // Primary / Secondary ("0.6,0.7"), or one for the side, split by turns. Empty = none
+        QString primaryRes() { return m_primary.resDef; }
+        void setPrimaryRes( QString r );
+        QString secondaryRes() { return m_secondary.resDef; }
+        void setSecondaryRes( QString r );
+
         double coupCoeff() { return m_coupCoeff; }
         void setCoupCoeff( double c );
 
@@ -90,6 +98,7 @@ class Transformer : public Component, public eElement
         void modify( winding_t* w );
         void create( winding_t* w );
         void buildGauges();
+        void applyRes( winding_t* w );
 
         int m_lenght;
 

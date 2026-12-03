@@ -1,6 +1,6 @@
 # Spec: part ratings and fault limits (BJT, triac, transformer)
 
-Status: **step 0 done** (committed 7e75a8f), **step 1 done** (committed 5a264ff), step 2 deferred, **step 3 done** (2026-12-03, not committed), steps 4–5 to do, branch `feature/part-ratings`. Asked by the user on
+Status: **step 0 done** (committed 7e75a8f), **step 1 done** (committed 5a264ff), step 2 deferred, **step 3 done** (committed 3b21630), **step 4 done** (2026-12-03, not committed), step 5 to do, branch `feature/part-ratings`. Asked by the user on
 2026-12-03 for the solder_station repair, where a simulation of R3's burn-out (the 0.33 Ω shunt)
 met five model limits (electronics `TODO.html`, tasks `bjt-breakdown`, `bjt-breakdown-slow`,
 `triac-gate`, `trafo-winding-res`, `triac-trigger-names`). Design decisions taken by the user the
@@ -164,18 +164,29 @@ check on `ratings` and `it_rms`.
 
 ## 6. Step 4: transformer winding resistance (`trafo-winding-res`)
 
-A resistance per winding, folded into the companion matrix that `Transformer::stamp()` already
-inverts (L/Δt + R on the diagonal): no extra nodes, no cost per step. Syntax: to be fixed when the
-winding string format is read in detail (a per-winding value, or a `Resistance` list in the same
-order as the windings). Default 0 (as today, byte-identical files). Optional: a rated current per
-winding with the same `Ratings` checkbox. Done when `solder_station/sim/zd919_controller.sim1`
-with the measured windings (secondary ≈ 0.7 Ω, primary 66 Ω) and RH 0.1 Ω draws about 13 A rms,
-and create-circuit issue #905 is closed.
+Properties **`PrimaryRes`** and **`SecondaryRes`** (Ω, strings): one value per coil in the layout
+of Primary / Secondary (`Secondary=11,13`, `SecondaryRes=0.35,0.35`), or one value for the side,
+split over its coils in proportion to their turns. A prefix and the unit are accepted (`600m`,
+`66 Ω`). A list that matches neither is refused with a warning (no resistance used). Empty is
+the default, and an empty string property is not written to the file: old circuits save
+byte-identical.
+
+Each coil (`e-coil.cpp`) was already built as two 1 mΩ series resistors between its pins and two
+inner nodes, with the coupled inductances between the inner nodes. The winding resistance goes
+into those two resistors, half each (`eCoil::setWindingRes`): no node, no matrix entry, no cost per
+step, and it sits outside the coupling, as a winding's copper does. A change during a run switches
+the circuit off (`powerCircOff`), as the other transformer properties do.
+
+The rise of the voltage without load follows from it: set the turns ratio to the voltages
+measured without load, and the winding resistance gives the drop under load. No current rating
+per winding here (the spec's option): not needed yet.
 
 ## 7. Step 5: back to the soldering station
 
-Remove the stand-ins (GJ diode, GateRes 1 Ω, BVceo / BVebo typed by hand); T1 = S9013 and the
-triac with Ratings on; the measured windings; the "T1 over its rating" trigger becomes T1's state.
+Remove the stand-ins (GJ diode, GateRes 1 Ω, BVceo / BVebo typed by hand); T1 = S9013H and the
+triac with `Gate=Junction` and Ratings on; the transformer's turns from its voltages without load
+and `PrimaryRes` / `SecondaryRes` from the measured windings (TODO `trafo-winding-res`: with RH at
+0.1 Ω, about 13 A rms); the "T1 over its rating" trigger becomes T1's state.
 Re-run `zd919_burnout.py` and `zd919_scenarios.py faults`, update SPEC §3.4 / §4.3, the TODO tasks
 and `docs/MODEL_LIMITS.md`, `docs/BJT_MODELS.md` ("Vceo is not applied" no longer true with
 Ratings on).
@@ -263,3 +274,28 @@ old = step 0 build; wall time in s):
 As saved: as the old build (the diac change costs nothing). The junction gate: +10 % in a circuit
 that is mostly the triac (two more nonlinear elements iterating at each firing). Ratings: +4–5 %
 there, +0–2 % on the station's 50-node board.
+
+### Step 4 (2026-12-03) [SIMULATED]
+
+`tests/regress/test_transformer_winding_res.py`, 12 checks, red before (no PrimaryRes property),
+all pass. 10:1 transformer, 10 V peak at 50 Hz on the primary, CoupCoeff 0.9999, BaseInd 1 H;
+expected V(RL) = 0.7071 V × RL / |RL + Rs + jX|, Rs referred to the secondary, X = 0.0628 Ω leakage:
+
+| Case | Simulated | Expected |
+|---|---|---|
+| no resistance, RL 10 Ω | 0.7069 V | 0.7070 V |
+| PrimaryRes 50, SecondaryRes 0.5, RL 10 Ω | 0.6426 V | 0.6427 V |
+| the same into 0.01 Ω | 0.6973 A | 0.6974 A |
+| no resistance into 0.01 Ω | 11.05 A | 11.05 A |
+| Secondary 1,1 with SecondaryRes 0.2,0.8, RL 1 Ω on coil 1 / coil 2 | 0.5874 / 0.3921 V | 0.5875 / 0.3922 V |
+| SecondaryRes 1 split by turns, coil 1 / coil 2 | 0.4703 / 0.4703 V | 0.4704 V |
+| saving | none: no attribute; set: survives save and reopen | |
+
+Also: the transformer and reactive-accuracy regression tests (BH-021, BH-028, BH-053, BH-055),
+the floating pair, the inductor test and `tests/cli/smoke.sh` 302/302 pass.
+
+Benchmark (`specs/part-ratings/trafo_bench.txt`, best of 3, two rounds): the station as saved
+2.88 / 2.88 s old, 2.88 / 2.92 s new. With PrimaryRes 66 and SecondaryRes 0.35,0.35 it takes
+3.23 / 3.22 s, but it does other work: 602 512 factorizations against 367 187 (its currents and
+so its switching change); the time per factorization is the same. The resistance itself costs
+nothing per step.
