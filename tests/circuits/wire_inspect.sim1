@@ -1,0 +1,39 @@
+<circuit version="1.1.0-SR2" rev="261203" stepSize="1000000" stepsPS="1000000" NLsteps="100000" reaStep="1000000" animate="0" >
+
+<item itemtype="Rail" CircId="Rail-1" mainComp="false" ShowProp="Voltage" Show_id="true" Show_Val="true" Pos="-48,-64" rotation="0" hflip="1" vflip="1" label="VCC" idLabPos="-5,-10" labelrot="-90" valLabPos="-12,6" valLabRot="-90" labelAuto="true" Voltage="10 V" Reference="false" />
+
+<item itemtype="Resistor" CircId="Resistor-2" mainComp="false" ShowProp="Resistance" Show_id="false" Show_Val="true" Pos="0,-64" rotation="0" hflip="1" vflip="1" label="R1" idLabPos="-16,-24" labelrot="0" valLabPos="-8,8.5" valLabRot="0" labelAuto="true" Resistance="1 kΩ" Cp="0 pF" />
+
+<item itemtype="Resistor" CircId="Resistor-3" mainComp="false" ShowProp="Resistance" Show_id="false" Show_Val="true" Pos="64,0" rotation="90" hflip="1" vflip="1" label="R2" idLabPos="-16,-24" labelrot="0" valLabPos="-8,8.5" valLabRot="0" labelAuto="true" Resistance="1 kΩ" Cp="0 pF" />
+
+<item itemtype="Ground" CircId="Ground-4" mainComp="false" Show_id="false" Show_Val="false" Pos="64,96" rotation="0" hflip="1" vflip="1" label="GND1" idLabPos="-16,8" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" />
+
+<item itemtype="Rail" CircId="Rail-5" mainComp="false" ShowProp="Voltage" Show_id="true" Show_Val="true" Pos="136,-40" rotation="180" hflip="1" vflip="1" label="MID" idLabPos="-5,-10" labelrot="-90" valLabPos="-12,6" valLabRot="-90" labelAuto="true" Voltage="5 V" Reference="true" />
+
+<item itemtype="Clock" CircId="Clock-6" mainComp="false" Show_id="false" Show_Val="false" Pos="-56,160" rotation="0" hflip="1" vflip="1" label="CLK" idLabPos="-64,-24" labelrot="0" valLabPos="-16,8" valLabRot="0" labelAuto="true" Out="true" Running="true" Voltage="5 V" Freq="50 Hz" Always_On="false" />
+
+<item itemtype="Resistor" CircId="Resistor-7" mainComp="false" ShowProp="Resistance" Show_id="false" Show_Val="true" Pos="0,160" rotation="0" hflip="1" vflip="1" label="R3" idLabPos="-16,-24" labelrot="0" valLabPos="-10.5,8.5" valLabRot="0" labelAuto="true" Resistance="10 kΩ" Cp="0 pF" />
+
+<item itemtype="Capacitor" CircId="Capacitor-8" mainComp="false" ShowProp="Capacitance" Show_id="false" Show_Val="true" Pos="64,224" rotation="90" hflip="1" vflip="1" label="C1" idLabPos="-16,-24" labelrot="0" valLabPos="-7.5,12" valLabRot="0" labelAuto="true" Capacitance="1 µF" Resistance="1 µΩ" InitVolt="0 V" MaxVolt="0 V" ChargeScale="0 V" LogCharge="false" ReaStep="0 ns" />
+
+<item itemtype="Ground" CircId="Ground-9" mainComp="false" Show_id="false" Show_Val="false" Pos="64,304" rotation="0" hflip="1" vflip="1" label="GND2" idLabPos="-16,8" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" />
+
+<item itemtype="Node" CircId="Node-10" mainComp="false" Pos="64,-40" />
+
+<item itemtype="Connector" uid="Connector-1" startpinid="Rail-1-outnod" endpinid="Resistor-2-lPin" pointList="-32,-64,-16,-64" />
+
+<item itemtype="Connector" uid="Connector-3" startpinid="Resistor-3-rPin" endpinid="Ground-4-Gnd" pointList="64,16,64,80" />
+
+<item itemtype="Connector" uid="Connector-4" startpinid="Rail-5-outnod" endpinid="Node-10-1" pointList="120,-40,64,-40" />
+
+<item itemtype="Connector" uid="Connector-5" startpinid="Resistor-2-rPin" endpinid="Node-10-0" pointList="16,-64,64,-64,64,-40" />
+
+<item itemtype="Connector" uid="Connector-6" startpinid="Node-10-2" endpinid="Resistor-3-lPin" pointList="64,-40,64,-16" />
+
+<item itemtype="Connector" uid="Connector-7" startpinid="Clock-6-outnod" endpinid="Resistor-7-lPin" pointList="-40,160,-16,160" />
+
+<item itemtype="Connector" uid="Connector-8" startpinid="Resistor-7-rPin" endpinid="Capacitor-8-lPin" pointList="16,160,64,160,64,208" />
+
+<item itemtype="Connector" uid="Connector-9" startpinid="Capacitor-8-rPin" endpinid="Ground-9-Gnd" pointList="64,240,64,288" />
+
+</circuit>

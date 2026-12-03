@@ -32,6 +32,9 @@
 #include "appfonts.h"
 #include "mainwindow.h"
 #include "circuitwidget.h"
+#include "connector.h"
+#include "connectorline.h"
+#include "currentflow.h"
 
 #define tr(str) simulideTr("Inspector",str)
 
@@ -44,7 +47,7 @@ void InspectSampler::setup( const QList<InspectChannel>& ch )
     m_head = m_count = 0;
     m_next = 0;
     int n = qMin( (int)ch.size(), maxCh );
-    for( int k=0; k<n; ++k ) m_ch[k] = { ch[k].a, ch[k].b };
+    for( int k=0; k<n; ++k ) m_ch[k] = { ch[k].kind, ch[k].a, ch[k].b, ch[k].w };
     m_nCh = n;
 }
 
@@ -63,9 +66,15 @@ void InspectSampler::stepSettled()
     s.t = t;
     for( int k=0; k<n; ++k )
     {
-        Pin* a = m_ch[k].a; Pin* b = m_ch[k].b;
-        if( b ) s.val[k] = ( a->isConnected() ? a->getVoltage() : 0 )-( b->isConnected() ? b->getVoltage() : 0 );
-        else    s.val[k] = a->isConnected() ? a->getCurrent() : 0;
+        const Ch& c = m_ch[k];
+        Pin* a = c.a; Pin* b = c.b;
+        if( c.kind == 'V' ) s.val[k] = ( a && a->isConnected() ? a->getVoltage() : 0 )-( b && b->isConnected() ? b->getVoltage() : 0 );
+        else if( !c.w.isEmpty() ){                     // A wire: the pins of its net, weighed
+            double sum = 0;
+            for( const auto& pw : c.w ) if( pw.first->isConnected() ) sum += pw.second*pw.first->getCurrent();
+            s.val[k] = sum;
+        }
+        else s.val[k] = a && a->isConnected() ? a->getCurrent() : 0;
     }
     m_head = ( m_head+1 ) % capacity;
     if( m_count < capacity ) m_count++;
@@ -196,6 +205,7 @@ static QColor traceColor( char kind )   // V yellow, I cyan, made readable on th
 }
 
 static QString siStr( double v, QString unit );
+static double channelValue( const InspectChannel& c );
 
 void InspectPopup::paintEvent( QPaintEvent* )
 {
@@ -400,21 +410,31 @@ void Inspector::stopScope()
     if( Simulator::self() && Simulator::self()->inspectWatch() == &m_sampler )
         Simulator::self()->setInspectWatch( nullptr );
     m_sampler.stop();
-    m_scoped = nullptr;
+    m_scoped.clear();
     m_samples.clear();
+}
+
+void Inspector::showOnWire( Connector* con, bool scope )
+{
+    m_forced = nullptr;
+    m_forcedWire = con;
+    m_forcedScope = con && scope;
+    clear();
+    if( con ) poll();
 }
 
 void Inspector::showOn( Component* comp, bool scope )
 {
+    m_forcedWire = nullptr;
     m_forced = comp;
     m_forcedScope = comp && scope;
     clear();
     if( comp ) poll();
 }
 
-bool Inspector::scopeShown() { return m_popup && m_popup->isVisible() && m_target && m_popup->hasScope(); }
+bool Inspector::scopeShown() { return m_popup && m_popup->isVisible() && hasTarget() && m_popup->hasScope(); }
 
-bool Inspector::popupShown() { return m_popup && m_popup->isVisible() && m_target; }
+bool Inspector::popupShown() { return m_popup && m_popup->isVisible() && hasTarget(); }
 
 void Inspector::keyPress( QKeyEvent* k )
 {
@@ -425,8 +445,19 @@ void Inspector::keyPress( QKeyEvent* k )
         CircuitWidget::self()->stepSpeed( key == Qt::Key_Right ? 1 : -1 );
         return;
     }
+    if( ( key == Qt::Key_Tab || key == Qt::Key_Backtab ) && m_wire )   // ⌥Tab over a wire: the next voltage reference
+    {
+        QList<Component*> list = refRails();
+        list.prepend( nullptr );                          // Ground first
+        int i = list.indexOf( refRail() );
+        bool back = key == Qt::Key_Backtab || ( k->modifiers() & Qt::ShiftModifier );
+        i = ( i+( back ? -1 : 1 )+list.size() ) % list.size();
+        setRefRail( list[i] );
+        return;
+    }
     if( key == Qt::Key_Tab || key == Qt::Key_Backtab )   // ⌥Tab: one shown value at a time, then the configured traces
     {
+        if( !m_target ) return;
         int n = rows( m_target ).size();
         if( !n ) return;
         bool back = key == Qt::Key_Backtab || ( k->modifiers() & Qt::ShiftModifier );
@@ -436,7 +467,7 @@ void Inspector::keyPress( QKeyEvent* k )
         return;
     }
     if( !scopeShown() ) return;
-    QString id = m_target->getUid()+":"+m_trigName;
+    QString id = m_uid+":"+m_trigName;
     if( key == Qt::Key_Backspace || key == Qt::Key_Delete )   // ⌥⌫: the level back to automatic
     {
         m_levels.remove( id );
@@ -455,7 +486,7 @@ void Inspector::keyPress( QKeyEvent* k )
 
 bool Inspector::toggleFreeze()
 {
-    if( !m_popup || !m_popup->isVisible() || !m_target || !m_popup->hasScope() ) return false;
+    if( !m_popup || !m_popup->isVisible() || !hasTarget() || !m_popup->hasScope() ) return false;
     m_frozen = !m_frozen;
     m_popup->setPaused( m_frozen );
     return true;
@@ -494,6 +525,8 @@ void Inspector::clear()
     m_frozen = false;
     stopScope();
     m_target = nullptr;
+    m_wire = nullptr;
+    m_wireLine = nullptr;
     if( m_popup ) m_popup->hide();
     setCursorMode( curNone );
 }
@@ -543,23 +576,69 @@ void Inspector::setCursorMode( cursor_t m )
     m_cursor = m;
 }
 
-Component* Inspector::partAt( QPoint pos )
+void Inspector::itemAt( QPoint pos, Component*& comp, ConnectorLine*& line )
 {
+    comp = nullptr; line = nullptr;
     CircuitView* view = CircuitView::self();
     for( QGraphicsItem* it : view->items( pos ) )
     {
+        if( it->type() == ConnectorLine::Type )           // A wire's segment (not a bus)
+        {
+            ConnectorLine* l = static_cast<ConnectorLine*>( it );
+            Connector* con = l->connector();
+            if( con && l->isVisible() && con->startPin() && !con->startPin()->isBus() ){ line = l; return; }
+            continue;
+        }
         while( it->parentItem() ) it = it->parentItem();
-        if( it->type() != QGraphicsItem::UserType+1 ) continue;   // Wires, nodes, badges
+        if( it->type() != QGraphicsItem::UserType+1 ) continue;   // Nodes are parts too; badges
         Component* c = qgraphicsitem_cast<Component*>( it );
-        if( c && c->isVisible() ) return c;
+        if( c && c->isVisible() ){ comp = c; return; }
     }
-    return nullptr;
 }
+
+void Inspector::newTarget( QString title )
+{
+    m_frozen = false;
+    m_single = -1;
+    stopScope();
+    CircuitView* view = CircuitView::self();
+    if( !m_popup ) m_popup = new InspectPopup( view->viewport() );
+    else if( m_popup->parentWidget() != view->viewport() ) m_popup->setParent( view->viewport() );
+    m_popup->noScope();
+    m_popup->setRows( title, {} );
+    m_popup->show();
+    m_popup->raise();
+}
+
+static int lineDir( ConnectorLine* l )   // Segment p1 → p2: +1 right / down, -1 left / up
+{
+    if( !l ) return 1;
+    bool horiz = std::abs( l->dx() ) >= std::abs( l->dy() );
+    int d = horiz ? l->dx() : l->dy();
+    return d < 0 ? -1 : 1;
+}
+static bool lineHoriz( ConnectorLine* l ) { return !l || std::abs( l->dx() ) >= std::abs( l->dy() ); }
 
 void Inspector::poll( bool altHint )
 {
     CircuitView* view = CircuitView::self();
     Simulator* sim = Simulator::self();
+    if( m_forcedWire )                              // CLI inspect <wire> --show
+    {
+        Connector* con = m_forcedWire;
+        if( !view || !sim || !sim->isRunning() || !Circuit::self()->conList()->contains( con ) || con->lineList()->isEmpty() ){
+            m_forcedWire = nullptr; clear(); return;
+        }
+        ConnectorLine* l = con->lineList()->first();
+        m_pos = view->mapFromScene( l->scenePos()+QPointF( l->dx()/2.0, l->dy()/2.0 ) );
+        if( m_wire != con ){
+            m_target = nullptr;
+            m_wire = con; m_wireLine = l;
+            newTarget( tr("Wire") );
+        }
+        placePopup();
+        return;
+    }
     if( m_forced )                                  // CLI inspect --show
     {
         if( !view || !sim || !sim->isRunning() || !Circuit::self()->compList()->contains( m_forced ) ){
@@ -567,15 +646,9 @@ void Inspector::poll( bool altHint )
         }
         m_pos = view->mapFromScene( m_forced->sceneBoundingRect().center() );
         if( m_forced != m_target ){
-            m_frozen = false;
-            m_single = -1;
-            stopScope();
+            m_wire = nullptr; m_wireLine = nullptr;
             m_target = m_forced;
-            if( !m_popup ) m_popup = new InspectPopup( view->viewport() );
-            m_popup->noScope();
-            m_popup->setRows( m_forced->idLabel(), {} );
-            m_popup->show();
-            m_popup->raise();
+            newTarget( m_forced->idLabel() );
         }
         placePopup();
         return;
@@ -591,12 +664,32 @@ void Inspector::poll( bool altHint )
     }
     if( !on ){ clear(); return; }
 
-    Component* c = partAt( pos );
+    Component* c;
+    ConnectorLine* line;
+    itemAt( pos, c, line );
     if( c && !( supports( c ) && c->inspectOn() ) ) c = nullptr;
 
+    if( line )                          // A wire: its voltage and current
+    {
+        m_pos = pos;
+        setCursorMode( curBlank );
+        Connector* con = line->connector();
+        bool same = m_wire == con && m_wireLine
+                 && lineHoriz( m_wireLine ) == lineHoriz( line ) && lineDir( m_wireLine ) == lineDir( line );
+        if( !same ){                    // Another wire, or the current's direction changes: start over
+            m_target = nullptr;
+            m_wire = con;
+            newTarget( tr("Wire") );
+        }
+        m_wireLine = line;
+        placePopup();
+        return;
+    }
     if( !c ){
         stopScope();
         m_target = nullptr;
+        m_wire = nullptr;
+        m_wireLine = nullptr;
         if( m_popup ) m_popup->hide();
         setCursorMode( curEye );
         return;
@@ -605,16 +698,9 @@ void Inspector::poll( bool altHint )
     setCursorMode( curBlank );
     if( c != m_target )                 // New part: its values at the next frame (worker idle)
     {
-        m_frozen = false;
-        m_single = -1;
-        stopScope();
+        m_wire = nullptr; m_wireLine = nullptr;
         m_target = c;
-        if( !m_popup ) m_popup = new InspectPopup( view->viewport() );
-        else if( m_popup->parentWidget() != view->viewport() ) m_popup->setParent( view->viewport() );
-        m_popup->noScope();
-        m_popup->setRows( c->idLabel(), {} );
-        m_popup->show();
-        m_popup->raise();
+        newTarget( c->idLabel() );
     }
     placePopup();
 }
@@ -744,9 +830,7 @@ QList<InspectRow> Inspector::rows( Component* comp )
     for( const InspectChannel& c : channels( comp ) )
     {
         if( ( c.kind == 'V' && !comp->inspectV() ) || ( c.kind == 'I' && !comp->inspectI() ) ) continue;
-        double v;
-        if( c.b ) v = ( c.a->isConnected() && c.b->isConnected() ) ? c.a->getVoltage()-c.b->getVoltage() : NAN;
-        else      v = c.a->isConnected() ? c.a->getCurrent() : NAN;
+        double v = channelValue( c );
         out.append({ c.name, siStr( v, c.kind == 'V' ? "V" : "A" ), c.kind });
     }
     return out;
@@ -760,6 +844,92 @@ QString Inspector::readout( Component* comp )
         r += "<tr><td>"+row.name.toHtmlEscaped()+"</td><td align=right>&nbsp;&nbsp;"+row.value+"</td></tr>";
     if( r.isEmpty() ) return h+"<br><i>nothing selected to show</i>";
     return h+"<table cellspacing=0 cellpadding=0>"+r+"</table>";
+}
+
+//--- Wires ----------------------------------------------------------------
+
+QList<Component*> Inspector::refRails()
+{
+    QList<Component*> out;
+    for( Component* c : *Circuit::self()->compList() ) if( c->itemType() == "Rail" ) out.append( c );
+    std::sort( out.begin(), out.end(), []( Component* a, Component* b ){
+        return QString::localeAwareCompare( refName( a ), refName( b ) ) < 0; } );
+    return out;
+}
+
+Component* Inspector::refRail()
+{
+    if( m_refUid.isEmpty() ) return nullptr;
+    for( Component* c : refRails() ) if( c->getUid() == m_refUid ) return c;
+    return nullptr;                                    // Deleted: ground
+}
+
+void Inspector::setRefRail( Component* rail )
+{
+    QString uid = rail ? rail->getUid() : QString();
+    if( uid == m_refUid ) return;
+    m_refUid = uid;
+    m_frozen = false;
+    stopScope();                                       // The voltage trace changes: new samples
+}
+
+QString Inspector::refName( Component* rail )
+{
+    if( !rail ) return "GND";
+    QString l = rail->idLabel().trimmed();
+    return l.isEmpty() ? rail->getUid() : l;
+}
+
+static Pin* wirePin( Connector* con )                  // A pin of the wire's net
+{
+    Pin* p = con->startPin();
+    if( p && p->isConnected() ) return p;
+    Pin* e = con->endPin();
+    return ( e && e->isConnected() ) ? e : p;
+}
+
+QList<InspectChannel> Inspector::wireChannels( Connector* con, ConnectorLine* line, Component* ref )
+{
+    if( !line && !con->lineList()->isEmpty() ) line = con->lineList()->first();
+    Pin* rp = ref ? ref->getPins().at( 0 ) : nullptr;
+    QList<InspectChannel> out;
+    out.append({ "V →"+refName( ref ), 'V', wirePin( con ), rp, {} });
+    // Positive along the segment to the right or down: lines run start → end, as flowCurrent
+    int dir = lineDir( line );
+    QVector<QPair<Pin*,double>> w;
+    for( const auto& pw : CurrentFlow::self()->weights( con ) ) w.append({ pw.first, dir*pw.second });
+    out.append({ lineHoriz( line ) ? "I →" : "I ↓", 'I', nullptr, nullptr, w });
+    return out;
+}
+
+static double channelValue( const InspectChannel& c )   // NaN: not connected
+{
+    if( c.kind == 'V' ){
+        if( !c.a || !c.a->isConnected() || ( c.b && !c.b->isConnected() ) ) return NAN;
+        return c.a->getVoltage()-( c.b ? c.b->getVoltage() : 0 );
+    }
+    if( !c.a ){                                        // A wire: 0 when it closes a loop of wires
+        double sum = 0;
+        for( const auto& pw : c.w ) if( pw.first->isConnected() ) sum += pw.second*pw.first->getCurrent();
+        return sum;
+    }
+    return c.a->isConnected() ? c.a->getCurrent() : NAN;
+}
+
+QList<InspectRow> Inspector::wireRows( Connector* con, ConnectorLine* line, Component* ref )
+{
+    QList<InspectRow> out;
+    for( const InspectChannel& c : wireChannels( con, line, ref ) )
+        out.append({ c.name, siStr( channelValue( c ), c.kind == 'V' ? "V" : "A" ), c.kind });
+    return out;
+}
+
+QString Inspector::wireReadout( Connector* con, ConnectorLine* line, Component* ref )
+{
+    QString r;
+    for( const InspectRow& row : wireRows( con, line, ref ) )
+        r += "<tr><td>"+row.name.toHtmlEscaped()+"</td><td align=right>&nbsp;&nbsp;"+row.value+"</td></tr>";
+    return "<b>"+tr("Wire")+"</b><table cellspacing=0 cellpadding=0>"+r+"</table>";
 }
 
 int64_t Inspector::parseSpan( QString s )
@@ -783,11 +953,13 @@ int64_t Inspector::parseSpan( QString s )
 
 void Inspector::updateStep()
 {
-    if( m_cursor == curNone && !m_forced && !( QGuiApplication::queryKeyboardModifiers() & Qt::AltModifier ) )
+    if( m_cursor == curNone && !m_forced && !m_forcedWire && !( QGuiApplication::queryKeyboardModifiers() & Qt::AltModifier ) )
         return;                                   // The common case: one modifier test per frame
     poll();                                       // ⌥ pressed or released without a key event to the canvas
-    if( !m_target ) return;
-    if( !Circuit::self()->compList()->contains( m_target ) ){ clear(); return; }   // Deleted
+    if( !hasTarget() ) return;
+    if( m_target && !Circuit::self()->compList()->contains( m_target ) ){ clear(); return; }   // Deleted
+    if( m_wire && ( !Circuit::self()->conList()->contains( m_wire )
+                 || !m_wire->lineList()->contains( m_wireLine ) ) ){ clear(); return; }
 
     Simulator* sim = Simulator::self();
     uint64_t now = sim->circTime();
@@ -799,15 +971,34 @@ void Inspector::updateStep()
     m_lastTime = now;
 
     // ⌥⇧: the mini scope even where the Inspect tab leaves it off, with a trace for each value
-    // the tab shows (Show voltage / Show current)
-    bool vScope = m_target->inspectVScope(), iScope = m_target->inspectIScope();
-    bool shift = m_forced ? m_forcedScope : (bool)( QGuiApplication::queryKeyboardModifiers() & Qt::ShiftModifier );
-    if( shift ){ vScope = m_target->inspectV(); iScope = m_target->inspectI(); }
-
-    QList<InspectChannel> chans = channels( m_target );
+    // the tab shows (Show voltage / Show current). A wire has no tab: its scope only with ⌥⇧
+    bool shift = ( m_forced || m_forcedWire ) ? m_forcedScope : (bool)( QGuiApplication::queryKeyboardModifiers() & Qt::ShiftModifier );
+    bool vScope, iScope;
+    QList<InspectChannel> chans;
+    QList<InspectRow> shownRows;
+    QString title, vn, in, spanStr, scopeKey;
+    if( m_target ){
+        vScope = m_target->inspectVScope(); iScope = m_target->inspectIScope();
+        if( shift ){ vScope = m_target->inspectV(); iScope = m_target->inspectI(); }
+        chans = channels( m_target );
+        shownRows = rows( m_target );
+        title = m_target->idLabel();
+        vn = scopeName( m_target, 'V' ); in = scopeName( m_target, 'I' );
+        spanStr = m_target->inspectSpan();
+        m_uid = m_target->getUid();
+        scopeKey = m_uid;
+    }else{
+        vScope = iScope = shift;
+        Component* ref = refRail();
+        chans = wireChannels( m_wire, m_wireLine, ref );
+        shownRows = wireRows( m_wire, m_wireLine, ref );
+        title = tr("Wire");
+        vn = chans[0].name; in = chans[1].name;
+        m_uid = m_wire->getUid();
+        scopeKey = m_uid+":"+in+":"+QString::number( lineDir( m_wireLine ) )+":"+vn;
+    }
     QList<InspectPopup::Trace> traces;
     QString mode;
-    QList<InspectRow> shownRows = rows( m_target );
     if( m_single >= shownRows.size() ) m_single = -1;   // Show flags changed
     if( m_single >= 0 )                                 // ⌥Tab: this shown row alone
     {
@@ -815,7 +1006,6 @@ void Inspector::updateStep()
             if( chans[c].name == shownRows[m_single].name ) traces.append({ chans[c].name, chans[c].kind, c });
         mode = QString("%1/%2").arg( m_single+1 ).arg( shownRows.size() );
     }else{                                              // Configured (or ⌥⇧): the main V and I
-        QString vn = scopeName( m_target, 'V' ), in = scopeName( m_target, 'I' );
         for( int c=0; c<chans.size(); ++c ){
             if( vScope && chans[c].name == vn ) traces.append({ vn, 'V', c });
             if( iScope && chans[c].name == in ) traces.append({ in, 'I', c });
@@ -825,13 +1015,13 @@ void Inspector::updateStep()
 
     if( !traces.isEmpty() )
     {
-        int64_t fixed = parseSpan( m_target->inspectSpan() );
+        int64_t fixed = parseSpan( spanStr );
         bool trig = fixed > 0;
         uint64_t span = trig ? (uint64_t)fixed : (uint64_t)qMax( 1e6, m_frameSpan*40 );   // Auto: the last 40 frames (2 s)
-        if( m_scoped != m_target )
+        if( m_scoped != scopeKey )
         {
             m_sampler.setup( chans );
-            m_scoped = m_target;
+            m_scoped = scopeKey;
         }
         if( sim->inspectWatch() != &m_sampler ) sim->setInspectWatch( &m_sampler );   // Each run resets it
         m_sampler.setDt( span/400 );
@@ -858,7 +1048,7 @@ void Inspector::updateStep()
             double margin = ( hi-lo )*InspectPopup::screenMargin;   // The screen's vertical scale: the trace
             m_rangeLo = lo-margin;                           // spans it less a few pixels at each end
             m_rangeHi = hi+margin;
-            QString key = m_target->getUid()+":"+m_trigName;
+            QString key = m_uid+":"+m_trigName;
             bool manual = m_levels.contains( key );
             if( manual ) mid = qBound( m_rangeLo, m_levels.value( key ), m_rangeHi );   // ⌥↑ / ⌥↓, kept on the screen
             levelNow = mid; levelManual = manual;
@@ -893,12 +1083,12 @@ void Inspector::updateStep()
         else m_popup->setScope( traces, mode, shown, t0, span, now, found, freq );
     }
     else{
-        if( m_scoped ) stopScope();
+        if( !m_scoped.isEmpty() ) stopScope();
         m_popup->noScope();
         m_frozen = false;
     }
     if( !m_frozen ) m_popup->setPaused( false );
-    m_popup->setRows( m_target->idLabel(), shownRows );   // Repaints only on a change
+    m_popup->setRows( title, shownRows );         // Repaints only on a change
     placePopup();
 }
 

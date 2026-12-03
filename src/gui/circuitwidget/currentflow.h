@@ -8,12 +8,14 @@
 
 #include <functional>
 #include <QList>
+#include <QPair>
 #include <QString>
 #include <QElapsedTimer>
 
 #include "updatable.h"
 
 class Connector;
+class Pin;
 
 class CurrentFlow : public Updatable
 {
@@ -34,6 +36,10 @@ class CurrentFlow : public Updatable
         // Wire currents, from the element stamps. The simulation worker must be
         // idle: call it from updateStep() or through whenIdle().
         void solve();
+        // A wire's current (start -> end) as Σ w·I(pin) over the pins of its net, the same
+        // split as solve(): the live inspection samples it every step. Empty: no current
+        // (a wire closing a loop of wires, or not connected). Worker idle, as solve()
+        QList<QPair<Pin*,double>> weights( Connector* con );
         // Run fn after the next solve, while the simulation worker is idle
         void whenIdle( std::function<void()> fn );
 
@@ -61,6 +67,7 @@ class CurrentFlow : public Updatable
     private:
         CurrentFlow();
 
+        void solveFor( Connector* want, QList<QPair<Pin*,double>>* weights );
         void advance( double dt );
         void updateScale( double dt );
 

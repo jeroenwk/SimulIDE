@@ -154,7 +154,16 @@ void CurrentFlow::advance( double dt )
 // Vertices: component pins (leaves, with the current their element injects) and
 // junctions (Node, 3 pins at one point). Edges: connectors. In each connected piece
 // the current through a tree edge is the sum of the injections below it.
-void CurrentFlow::solve()
+void CurrentFlow::solve() { solveFor( nullptr, nullptr ); }
+
+QList<QPair<Pin*,double>> CurrentFlow::weights( Connector* con )
+{
+    QList<QPair<Pin*,double>> w;
+    solveFor( con, &w );
+    return w;
+}
+
+void CurrentFlow::solveFor( Connector* want, QList<QPair<Pin*,double>>* weights )
 {
     struct Edge { Connector* con; void* to; bool fromStart; };
     QHash<void*, QList<Edge>> adj;
@@ -247,6 +256,29 @@ void CurrentFlow::solve()
             subtree[ pe.to ] += s;
         }
         for( const Edge& e : adj.value( root ) ) e.con->flowFlag = flag;
+
+        // The wire asked for: its current as a sum of pin currents (the same tree). It carries
+        // what is injected below it, s = Σ inj over the child's subtree S; passive pins inject
+        // -sum/np each, so a stamped pin weighs [in S] - npS/np on its injection -I(pin)
+        if( want && weights ) for( int i=1; i<order.size(); ++i )
+        {
+            if( parent[ order[i] ].con != want ) continue;
+            QSet<void*> sub{ order[i] };
+            for( int k=i+1; k<order.size(); ++k )
+                if( sub.contains( parent[ order[k] ].to ) ) sub.insert( order[k] );
+            int npS = 0;
+            for( void* v : passive ) if( sub.contains( v ) ) npS++;
+            double share = passive.isEmpty() ? 0 : (double)npS/passive.size();
+            double sign = parent[ order[i] ].fromStart ? 1 : -1;   // Start -> end
+            for( void* v : piece )
+            {
+                Pin* p = leaf.value( v );
+                if( !p || passive.contains( v ) ) continue;
+                double c = ( sub.contains( v ) ? 1 : 0 )-share;
+                if( c != 0 ) weights->append({ p, -sign*c });     // inj = -I(pin)
+            }
+            break;
+        }
         for( void* v : piece ) for( const Edge& e : adj.value( v ) ) e.con->flowFlag = flag;
     }
 }

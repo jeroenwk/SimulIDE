@@ -24,6 +24,7 @@
 
 #include "cliapi.h"
 #include "inspector.h"
+#include "connector.h"
 #include <QRegExp>
 #include "subcircuit.h"
 #include "clirefs.h"
@@ -605,24 +606,43 @@ void CliApi::registerMeasure()
         return list;
     });
 
-    add("inspect", "inspect <comp> [--show [--scope]] | inspect --hide", "The live-inspection popup's text for a part (⌥ over it in the GUI; specs/live-inspect.md). --show: show the popup on the part without ⌥ until --hide (or the simulation stops); --scope: with the mini scope, as ⌥⇧.",
+    add("inspect", "inspect <comp|wire> [--ref gnd|<rail>] [--show [--scope]] | inspect --hide | inspect --ref gnd|<rail>", "The live-inspection popup's text for a part or a wire (⌥ over it in the GUI; specs/live-inspect.md). A wire shows its voltage relative to the reference (ground or a rail, ⌥Tab in the GUI) and its current, positive → or ↓ along its first segment. --ref: set the reference of wires. --show: show the popup without ⌥ until --hide (or the simulation stops); --scope: with the mini scope, as ⌥⇧.",
         []( CliCtx& c ) -> QJsonValue
     {
-        if( c.has("hide") ){ Inspector::self()->showOn( nullptr ); return QJsonObject{ {"shown", false} }; }
-        if( c.pos.isEmpty() ) throw CliError("missing component");
-        requireSim();
-        Component* comp = CliRefs::comp( c.pos[0] );
-        if( c.has("show") ){
-            if( !Inspector::supports( comp ) ) throw CliError( comp->getUid()+" has no live inspection" );
-            Inspector::self()->showOn( comp, c.flag("scope") );
+        Inspector* in = Inspector::self();
+        if( c.has("hide") ){ in->showOn( nullptr ); in->showOnWire( nullptr ); return QJsonObject{ {"shown", false} }; }
+        if( c.has("ref") ){
+            QString r = c.opt("ref");
+            if( r.isEmpty() || r.toLower() == "gnd" || r.toLower() == "ground" ) in->setRefRail( nullptr );
+            else {
+                Component* rail = CliRefs::comp( r );
+                if( rail->itemType() != "Rail" ) throw CliError( rail->getUid()+" is not a rail" );
+                in->setRefRail( rail );
+            }
+            if( c.pos.isEmpty() ) return QJsonObject{ {"ref", Inspector::refName( in->refRail() )} };
         }
+        if( c.pos.isEmpty() ) throw CliError("missing component or wire");
+        requireSim();
+        Connector* con = nullptr;
+        for( Connector* w : *Circuit::self()->conList() ) if( w->getUid() == c.pos[0] ) con = w;
+        auto plain = []( QString html ){
+            QString text = html;
+            text.replace("</b>", "\n").replace("</tr>", "\n").replace("<br>", "\n").replace("&nbsp;", " ");
+            text.remove( QRegExp("<[^>]*>") );
+            return text.trimmed();
+        };
+        if( con ){
+            if( c.has("show") ) in->showOnWire( con, c.flag("scope") );
+            QString html = Inspector::wireReadout( con, nullptr, in->refRail() );
+            return QJsonObject{ {"uid", con->getUid()}, {"ref", Inspector::refName( in->refRail() )},
+                                {"text", plain( html )}, {"html", html} };
+        }
+        Component* comp = CliRefs::comp( c.pos[0] );
         if( !Inspector::supports( comp ) ) throw CliError( comp->getUid()+" has no live inspection" );
+        if( c.has("show") ) in->showOn( comp, c.flag("scope") );
         QString html = Inspector::readout( comp );
-        QString text = html;
-        text.replace("</b>", "\n").replace("</tr>", "\n").replace("<br>", "\n").replace("&nbsp;", " ");
-        text.remove( QRegExp("<[^>]*>") );
         return QJsonObject{ {"uid", comp->getUid()}, {"enabled", comp->inspectOn()},
-                            {"text", text.trimmed()}, {"html", html} };
+                            {"text", plain( html )}, {"html", html} };
     });
 
     add("read", "read <comp> [comp ...]", "Readout of components: meters, probes, LEDs, resistors (current, power), scripted cores and parts built on them (state), and pin voltages.",
