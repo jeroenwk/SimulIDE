@@ -26,6 +26,8 @@ class eCoil : public eResistor
         void stampCurrent( double deltaCurr );
         void setAdmit( double a ) { m_admit = a; }
         void setBaseInd( double i ) { inductance = i*relation*relation; }
+        // Winding resistance (ohm), half in each of the two series resistors (1 mOhm each when 0)
+        void setWindingRes( double r ) { double a = 1/( 1e-3 + r/2 ); m_resistor0.setAdmit( a ); m_resistor1.setAdmit( a ); }
 
         void setEnode( int n, eNode* e );
 

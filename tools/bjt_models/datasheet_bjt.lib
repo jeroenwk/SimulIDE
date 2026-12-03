@@ -9,3 +9,12 @@
 *   (area 4/15: IS, ISE, ISC, IKF, IKR, IRB, CJE, CJC x 4/15; RB, RBM, RE, RC x 15/4), then BF set
 *   so hFE = 50 at 1.5 A (geometric mean of the 25-100 range). VAF and the rest unchanged.
 .MODEL 40250 NPN(IS=6.33136e-15 BF=340.8 NF=0.85 VAF=31.1252 IKF=0.264246 ISE=6.59995e-11 NE=1.89002 BR=1.01252 NR=0.924456 VAR=254.624 IKR=0.720605 ISC=6.59995e-11 NC=2.90624 RB=13.7478 IRB=0.0266667 RBM=0.375 RE=0.00132252 RC=0.286672 XTB=1.34801 XTI=1.07207 EG=1.206 CJE=2.40824e-08 VJE=0.513954 MJE=0.59999 TF=1e-08 XTF=1.36696 VTF=1.02605 ITF=0.987296 CJC=1.33333e-10 VJC=0.400243 MJC=0.410238 XCJC=0.803124 FC=0.661216 TR=1e-07 VCEO=40 ICRATING=4 MFG=RCA-derived)
+*
+* S9013H (Fairchild SS9013, now onsemi): NPN, TO-92, the soldering station's T1 (solder_station).
+*   Datasheet (Fairchild SS9013 Rev. A4, Nov 2002; solder_station/datasheets/SS9013-1012678.pdf):
+*   VCBO 40 V, VCEO 20 V, VEBO 5 V, IC 500 mA, PC 625 mW; hFE1 64-202 at VCE 1 V, IC 50 mA (rank H
+*   144-202), hFE2 40 min / 120 typ at 500 mA; VBE(on) 0.67 V typ at VCE 1 V, IC 10 mA.
+*   Made from LTspice's 2N4401 (Fairchild, 600 mA / 40 V, the same class of die): IS and ISE x 2.33
+*   so VBE = 0.670 V at 10 mA, BF 4292 -> 3076 so hFE = 170 at 50 mA (geometric mean of rank H).
+*   Gives hFE 111 at 500 mA (sheet: 120 typ). The rest unchanged.
+.model S9013H NPN(Is=60.576f Xti=3 Eg=1.11 Vaf=90.7 Bf=3.0757K Ne=1.244 Ise=60.576f Ikf=.2061 Xtb=1.5 Br=1.01 Nc=2 Isc=0 Ikr=0 Rc=.5 Cjc=11.01p Mjc=.3763 Vjc=.75 Fc=.5 Cje=24.07p Mje=.3641 Vje=.75 Tr=233.7n Tf=466.5p Itf=0 Vtf=0 Xtf=0 Rb=10 Vceo=20 Icrating=500m mfg=Fairchild-derived)

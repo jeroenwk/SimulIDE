@@ -136,24 +136,28 @@ void Diac::voltChanged()
 {
     Simulator::self()->addToSettled( this );   // Latch state from this step's final values
     double voltage = m_pin[0]->getVoltage()-m_pin[1]->getVoltage();
-    double current = m_resistor->current();// - m_diode2->getCurrent();
-    bool state = m_state;
 
-    if( qFabs(current) < m_holdCurr ) state = false; /// Mingw needs qFabs
-    if( qFabs(voltage) > m_brkVolt  ) state = true;
-
-    if( m_state == state ) return;
+    // Turning on follows the iterations; turning off waits for the step's solution (stepSettled),
+    // as the SCR (create-circuit #497). Turned off inside them, a diac firing into a junction
+    // (a triac's Junction gate) saw, in the first iteration after turning on, the junction still
+    // linearized near 0 V, a current below its holding current, and turned off and on for good
+    // (test_diac_into_junction_gate.py)
+    if( m_state || qFabs( voltage ) <= m_brkVolt ) return;
     Simulator::self()->notCorverged();
-
-    //qDebug() << "Diac::voltChanged" << state;
-    m_state = state;
-    double res = state ? m_resOn : m_resOff;
-    m_resistor->setRes( res );
+    m_state = true;
+    m_resistor->setRes( m_resOn );
 }
 
 // Part state (docs/PART_STATES.md): OFF, or ON = latched on, conducting (amber, like a switch that is on)
 void Diac::stepSettled()
 {
+    if( m_state && qFabs( m_resistor->current() ) < m_holdCurr
+                && qFabs( m_pin[0]->getVoltage()-m_pin[1]->getVoltage() ) <= m_brkVolt )   // Let go
+    {
+        m_state = false;
+        m_resistor->setRes( m_resOff );
+        Simulator::self()->addEvent( 0, this );   // Solves the circuit with it off (runEvent: nothing)
+    }
     if( m_state ) reportState("ON",  stWait );
     else          reportState("OFF", stOff );
 }

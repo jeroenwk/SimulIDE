@@ -159,6 +159,7 @@ SubCircuit::~SubCircuit(){}
 
 void SubCircuit::loadSubCircuit( QString file )
 {
+    DocBuild fromDoc;
     m_dataFile = file;
     QString doc = fileToString( file, "SubCircuit::loadSubCircuit" );
 

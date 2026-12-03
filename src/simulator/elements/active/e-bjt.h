@@ -21,6 +21,7 @@ struct bjtData_t
     double va;      // V, 0 = none
     double cje, vje, mje;   // pF, V, -
     double cjc, vjc, mjc;
+    double vceo, vebo, icmax, ptot;   // Absolute maximum ratings (V, V, A, W; 0 = not given)
 };
 
 class eBJT : public eElement
@@ -83,13 +84,30 @@ class eBJT : public eElement
         // Collector-emitter breakdown (BVceo, V; 0 = none): avalanche current from C to E
         // (E to C for PNP) once VCE passes it, so a coil switched off with no diode is
         // clamped there instead of jumping to I*L/step
-        double bvceo() { return m_bvceo; }
+        // The typed value (0 = none: with Ratings on, BVceo then comes from VCEO)
+        double bvceo() { return m_bvceoSet; }
         void   setBvceo( double bv );
 
         // Emitter-base reverse breakdown (BVebo, V; 0 = none): current from E to B (B to E
         // for PNP) once the base is driven BVebo below the emitter, with the same knee
-        double bvebo() { return m_bvebo; }
+        double bvebo() { return m_bveboSet; }
         void   setBvebo( double bv );
+
+        // Ratings check (specs/part-ratings.md § 3): with it on, a breakdown voltage left at 0
+        // comes from the rating (BVceo = 1.2 x VCEO, BVebo = 1.4 x VEBO [INFERRED]), and the part
+        // reports OVER / PEAK / OVERVOLT. Off: as before, nothing of it runs
+        bool ratings() { return m_ratings; }
+        void setRatings( bool on ) { m_ratings = on; applyBreakdown(); }
+        double vceoR() { return m_vceoR; }
+        void setVceoR( double v ) { m_vceoR = v > 0 ? v : 0; applyBreakdown(); }
+        double veboR() { return m_veboR; }
+        void setVeboR( double v ) { m_veboR = v > 0 ? v : 0; applyBreakdown(); }
+        double icMax() { return m_icMax; }
+        void setIcMax( double i ) { m_icMax = i > 0 ? i : 0; }
+        double ptot() { return m_ptot; }
+        void setPtot( double p ) { m_ptot = p > 0 ? p : 0; }
+        // The model's ratings (Custom: 0): a property at this value is not saved
+        double modelRating( int i );
 
     protected:
         double limitStep( double vnew, double vold );
@@ -122,6 +140,12 @@ class eBJT : public eElement
 
         double m_gmin;      // Convergence aid in the last stamps
         bool   m_gminDropped;
+
+        void applyBreakdown();   // Effective m_bvceo / m_bvebo from the typed values and Ratings
+        double m_bvceoSet;  // Typed BVceo / BVebo (properties)
+        double m_bveboSet;
+        bool   m_ratings;
+        double m_vceoR, m_veboR, m_icMax, m_ptot;   // Ratings (V, V, A, W; 0 = none)
 
         double m_bvceo;     // 0 = no breakdown
         double m_voltCE;    // Last linearization point of the breakdown (pnp-signed)

@@ -38,6 +38,7 @@
 #include "triggers.h"
 
 Circuit* Circuit::m_pSelf = NULL;
+int Circuit::s_docDepth = 0;
 
 Circuit::Circuit( qreal x, qreal y, qreal width, qreal height, CircuitView*  parent )
        : QGraphicsScene( x, y, width, height, parent )
@@ -195,6 +196,7 @@ void Circuit::loadCircuit( QString fileName )
 
 void Circuit::loadStrDoc( QString &doc )
 {
+    DocBuild fromDoc;
     QApplication::setOverrideCursor(Qt::WaitCursor);
 
     QList<Linker*> linkList;   // Linked  Component list

@@ -1,0 +1,10 @@
+# Triac circuits for the step 3 benchmark (specs/part-ratings.md § 8): tools/sim_bench.sh --list specs/part-ratings/triac_bench.txt
+# Each circuit as saved (Resistor gate, Ratings off), with the junction gate, and with the junction gate and Ratings on.
+duncan43         | 20s | ../books/duncan/fig43_4_triac_power.sim1
+duncan43_jn      | 20s | ../books/duncan/fig43_4_triac_power.sim1 | comp set TR1 Gate=Junction
+duncan43_jn_rat  | 20s | ../books/duncan/fig43_4_triac_power.sim1 | comp set TR1 Gate=Junction; comp set TR1 Ratings=true
+dimmer           | 20s | ../books/scherz/fig4_126_ac_light_dimmer.sim1
+dimmer_jn        | 20s | ../books/scherz/fig4_126_ac_light_dimmer.sim1 | comp set TRIAC Gate=Junction
+dimmer_jn_rat    | 20s | ../books/scherz/fig4_126_ac_light_dimmer.sim1 | comp set TRIAC Gate=Junction; comp set TRIAC Ratings=true
+station          | 2s  | ../solder_station/sim/zd919_controller.sim1
+station_rat      | 2s  | ../solder_station/sim/zd919_controller.sim1 | comp set TR1 Ratings=true
