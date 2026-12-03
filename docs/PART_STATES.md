@@ -62,7 +62,7 @@ Example (Duncan Fig. 49.5, 100 mV in, full speed) [SIMULATED]:
 
 | Part | States | Basis | Status |
 |---|---|---|---|
-| BJT | OFF / ACTIVE / SAT / BREAKDOWN | OFF: VBE < 0.45 V (on above 0.5 V). SAT: VCE < 0.2 V (back to active above 0.3 V). BREAKDOWN (fault): C-E avalanche current past `BVceo`, or E-B reverse current past `BVebo`, above 10 µA, back below 1 µA (only with one of them set). PNP reversed | done |
+| BJT | OFF / ACTIVE / SAT / BREAKDOWN (+ PEAK / OVER / OVERVOLT) | OFF: VBE < 0.45 V (on above 0.5 V). SAT: VCE < 0.2 V (back to active above 0.3 V). BREAKDOWN (fault): C-E avalanche current past `BVceo`, or E-B reverse current past `BVebo`, above 10 µA, back below 1 µA (only with one of them set). PNP reversed. With the Ratings check on also PEAK, OVER, OVERVOLT (fault; `docs/BJT_MODELS.md` § Ratings) | done |
 | MOSFET (incl. depletion) | OFF / ACTIVE / OHMIC | Vov = VGS − Vth of the model. OFF: Vov < 0. OHMIC: VDS < Vov (0.05 V hysteresis). P channel reversed | done |
 | JFET | OFF / ACTIVE / OHMIC | Vov = VGS − Vto (pinch-off). OFF: Vov < 0. OHMIC: \|VDS\| < Vov (0.05 V hysteresis). P channel reversed | done |
 | Current Source IC | OFF / REG / LOW V / OVER V, REVERSE V, OVER I, OVER P, R PIN V | REG: V_R within 1 % of Vsense (out at 2 %); LOW V: short of it (compliance); OFF: no current, no headroom or R open; faults from the model's absolute maximum ratings (docs/CURRENT_SOURCE_IC.md) | done |

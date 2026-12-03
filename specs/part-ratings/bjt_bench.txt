@@ -1,0 +1,10 @@
+# BJT circuits for the Ratings benchmark (specs/part-ratings.md § 8): tools/sim_bench.sh --list specs/part-ratings/bjt_bench.txt
+# Each circuit twice: as saved (Ratings off), and with Ratings on for every BJT.
+hartley        | 15s | resources/examples/Active/BJT/Osc_Hartley.sim1
+hartley_on     | 15s | resources/examples/Active/BJT/Osc_Hartley.sim1 | comp set BJT-84 Ratings=true
+mux4           | 2s  | ../books/aoe/fig10_90_multiplexed_display.sim1
+mux4_on        | 2s  | ../books/aoe/fig10_90_multiplexed_display.sim1 | comp set Q1 Ratings=true; comp set Q2 Ratings=true; comp set Q3 Ratings=true; comp set Q4 Ratings=true
+boost3         | 20s | ../books/aoe/fig12_43_bjt_logic_boost-c.sim1
+boost3_on      | 20s | ../books/aoe/fig12_43_bjt_logic_boost-c.sim1 | comp set Q1 Ratings=true; comp set QD Ratings=true; comp set QO Ratings=true
+station        | 2s  | ../solder_station/sim/zd919_controller.sim1
+station_on     | 2s  | ../solder_station/sim/zd919_controller.sim1 | comp set T1 Ratings=true

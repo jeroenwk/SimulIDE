@@ -4,7 +4,8 @@ The BJT's **Model** property picks a real transistor (2N2222A, 2N2907A, BC546C, 
 2N3904, BD139, TIP31C, ...). Choosing one sets PNP, Gain, IS (and so the Threshold), VA and the
 junction capacitances Cje/Vje/Mje, Cjc/Vjc/Mjc. Editing one of those values afterwards switches
 Model to **Custom**: the values stay, the name goes. BVceo and BVebo are not part of a model and
-can be set on top of one. A new BJT, and every circuit saved before models existed, is **Custom**
+can be set on top of one; the model's ratings are used only with the Ratings check on (below).
+A new BJT, and every circuit saved before models existed, is **Custom**
 with the old defaults (gain 100, IS 1e-13 A), so existing circuits simulate exactly as before.
 
 ## Where the values come from
@@ -33,7 +34,25 @@ SimulIDE BJT: the real part's hFE falls at very low and high currents.
 
 VAF and the junction capacitances are copied (SPICE defaults VJ 0.75 V, MJ 0.33 when absent).
 Diffusion capacitance (TF) is not modelled, so switching times and fT come out faster than the real
-part. Vceo is a rating, not a breakdown voltage, so it is not applied to BVceo.
+part. Vceo is a rating, not a breakdown voltage, so on its own it is not applied to BVceo.
+
+## Ratings (specs/part-ratings.md § 3)
+
+Each model also carries its absolute maximum ratings: **VCEO**, **VEBO**, **ICmax** (continuous)
+and **Ptot** (TO-92 / TO-18 at 25 °C ambient, power packages at 25 °C case), from
+`tools/bjt_models/ratings.tsv`. Its `source` column says which were read from a datasheet
+(40250, S9013H) and which were recalled from the maker's sheet and are still to be checked.
+They are shown in the part's Ratings group and do nothing until its **Ratings** checkbox is on:
+
+- a BVceo / BVebo left at 0 then becomes 1.2 × VCEO / 1.4 × VEBO [INFERRED] (a typed value wins);
+- the part reports **OVER** (|IC| or the power, through a 100 ms low-pass, above ICmax / Ptot),
+  **PEAK** (an instant |IC| above 2 × ICmax, shown for 100 ms after), **OVERVOLT** (VCE above VCEO or
+  VEB above VEBO, without breakdown current), on top of OFF / ACTIVE / SAT / BREAKDOWN
+  (priority PEAK, OVER, BREAKDOWN, OVERVOLT);
+- `read` adds `ratings`, `ic_avg`, `p_avg` and `vce_max`.
+
+Off (the default) the part simulates and saves exactly as before; ratings at the model's values
+and the checkbox off are not written to the file.
 
 ## Parts without a model of their own [INFERRED]
 

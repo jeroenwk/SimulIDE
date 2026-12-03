@@ -243,12 +243,18 @@ QJsonObject readComp( Component* comp )
             o["current_avg"]  = num( d->avgCurrent() );    // |I| low-passed (100 ms), vs Max Current
             o["current_peak"] = num( d->peakCurrent() );   // Largest |I| since the start, vs Surge Current
     }   }
-    else if( dynamic_cast<BJT*>( comp ) )         // Terminal currents (into the part) and the region
+    else if( BJT* q = dynamic_cast<BJT*>( comp ) )   // Terminal currents (into the part) and the region
     {
         const char* names[3] = { "collector", "emitter", "base" };
         std::vector<Pin*> pins = comp->getPins();
         for( int i=0; i<3; ++i )
             if( pins[i]->isConnected() && pins[i]->hasTrueCurrent() ) o[ QString("i_")+names[i] ] = num( pins[i]->trueCurrent() );
+        if( q->ratings() ){                        // specs/part-ratings.md § 3
+            o["ratings"] = true;
+            o["ic_avg"]  = num( q->icAvg() );      // |IC| low-passed (100 ms), vs ICmax
+            o["p_avg"]   = num( q->pAvg() );       // Power low-passed (100 ms), vs Ptot
+            o["vce_max"] = num( q->vceMax() );     // Highest VCE since the start, vs VCEO
+        }
     }
     else if( dynamic_cast<Mosfet*>( comp ) )      // Drain current and the region
     {

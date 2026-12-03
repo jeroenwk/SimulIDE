@@ -22,6 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "tools" / "bjt_models" / "standard_bjt_subset.lib"
 SRC_DERIVED = ROOT / "tools" / "bjt_models" / "datasheet_bjt.lib"
+RATINGS = ROOT / "tools" / "bjt_models" / "ratings.tsv"
 OUT = ROOT / "resources" / "data" / "bjts.model"
 VT = 0.025865  # Thermal voltage used by eBJT (300 K)
 
@@ -59,6 +60,8 @@ PARTS = [
     ("TIP31C",   "TIP31C",   POWER,  None, ""),
     ("TIP41C",   "TIP41C",   POWER,  None, ""),
     ("2N3055",   "2N3055H",  POWER,  None, "LTspice's 2N3055H (Motorola) line"),
+    ("S9013H",   "S9013H",   (50e-3, SWITCH), None,
+        "no published model: 2N4401 (Fairchild) with IS for VBE 0.67 V at 10 mA and BF for hFE 170 at 50 mA (rank H 144-202), see tools/bjt_models/datasheet_bjt.lib"),
     ("40250",    "40250",    (1.5, POWER), None,
         "no published model: 2N3055H scaled to the 4 A die, BF set for hFE 50 at 1.5 A (datasheet 25-100), see tools/bjt_models/datasheet_bjt.lib"),
     # PNP
@@ -153,6 +156,16 @@ def fit(p, ic_target):
     is_eff = ic / (math.exp(vbe_ext / VT) - 1)
     return gain, is_eff, vbe_ext
 
+def read_ratings():
+    """name -> (vceo, vebo, icmax, ptot, source): absolute maximum ratings (specs/part-ratings.md)."""
+    out = {}
+    for line in RATINGS.read_text().splitlines():
+        if not line.strip() or line.startswith("#"):
+            continue
+        f = line.split("\t")
+        out[f[0]] = (float(f[1]), float(f[2]), float(f[3]), float(f[4]), f[5])
+    return out
+
 def g(x):
     return f"{x:.4g}"
 
@@ -160,6 +173,10 @@ def build():
     models = parse_lib(SRC)
     models.update(parse_lib(SRC_DERIVED))
     log(f"{len(models)} source models read from {SRC.relative_to(ROOT)} and {SRC_DERIVED.relative_to(ROOT)}")
+    ratings = read_ratings()
+    missing = [n for n, *_ in PARTS if n not in ratings]
+    if missing:
+        raise SystemExit(f"[bjt_models] no ratings in {RATINGS.name} for: {', '.join(missing)}")
     groups = {"NPN": [], "PNP": []}
     for name, src, ic, vceo, note in PARTS:
         typ, p, line = models[src.upper()]
@@ -175,10 +192,12 @@ def build():
         attrs = (f'name="{name}" gain="{g(gain)}" is="{g(is_eff)}" va="{g(p.get("VAF", 0))}" '
                  f'cje="{g(cap("CJE"))}" vje="{g(p.get("VJE", 0.75))}" mje="{g(p.get("MJE", 0.33))}" '
                  f'cjc="{g(cap("CJC"))}" vjc="{g(p.get("VJC", 0.75))}" mjc="{g(p.get("MJC", 0.33))}"')
-        v = vceo if vceo else p.get("VCEO")
+        rv, re_, ri, rp, rsrc = ratings[name]
+        attrs += f' vceo="{g(rv)}" vebo="{g(re_)}" icmax="{g(ri)}" ptot="{g(rp)}"'
+        v = rv
         info = (f"{src}" + (f" ({p['MFG']})" if "MFG" in p else "") +
                 f": {fit_txt}, VBE {vbe:.3f} V, SPICE BF {g(p.get('BF', 100))}" +
-                (f", Vceo {g(v)} V" if v else "") + (f"; {note}" if note else ""))
+                (f", Vceo {g(v)} V" if v else "") + (f"; {note}" if note else "") + f"; ratings {rsrc}")
         log(f"{name:9s} {typ} gain {gain:7.1f}  IS {is_eff:.3e}  VBE {vbe:.3f} V @ {ic*1e3:g} mA  (SPICE BF {p.get('BF', 100):g})")
         groups[typ].append(f'        <item {attrs} /><!-- {info} -->')
 
@@ -190,7 +209,10 @@ def build():
      SimulIDE's BJT has one gain and one IS (no ISE/NE/IKF/RB/RE/TF), so gain and is are fitted to the
      full Gummel-Poon model at the IC in each comment: hFE and VBE are right there, the gain stays
      constant elsewhere. gain = BF, is (A), va = Early voltage VAF (V, 0 = none),
-     cje/cjc (pF) vje/vjc (V) mje/mjc = junction capacitances. Vceo is not applied (a rating, not a breakdown). -->
+     cje/cjc (pF) vje/vjc (V) mje/mjc = junction capacitances.
+     vceo, vebo (V), icmax (A), ptot (W) = absolute maximum ratings (tools/bjt_models/ratings.tsv): used
+     only with the part's Ratings check on, which also sets the breakdown voltages from them
+     (specs/part-ratings.md). -->
 
 <itemlib>"""
     out = [head]

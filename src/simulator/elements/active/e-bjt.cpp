@@ -55,6 +55,9 @@ eBJT::eBJT( QString id )
 
     m_gmin   = 0;
     m_gminDropped = false;
+    m_bvceoSet = m_bveboSet = 0;
+    m_ratings = false;
+    m_vceoR = m_veboR = m_icMax = m_ptot = 0;
     m_bvceo  = 0;
     m_voltCE = 0;
     m_bdCurr = 0;
@@ -327,8 +330,7 @@ void eBJT::setThreshold( double vCrit )
     }
     m_vCrit = vCrit;
     m_satCur = is;
-    setBvceo( m_bvceo );   // The breakdown knees depend on m_satCur
-    setBvebo( m_bvebo );
+    applyBreakdown();      // The breakdown knees depend on m_satCur
     m_changed = true;
 }
 
@@ -339,8 +341,7 @@ void eBJT::setSatCur( double is )
     if( differs( is, m_satCur ) ) toCustom("IS");
     m_satCur = is;
     m_vCrit = m_vt*qLn( m_vt/(qSqrt(2)*m_satCur) );
-    setBvceo( m_bvceo );   // The breakdown knees depend on m_satCur
-    setBvebo( m_bvebo );
+    applyBreakdown();      // The breakdown knees depend on m_satCur
     m_changed = true;
 }
 
@@ -364,19 +365,34 @@ double eBJT::breakdown( double v, double ofset, double* g )
 
 void eBJT::setBvceo( double bv )
 {
-    if( bv < 0 ) bv = -bv;
-    m_bvceo   = bv;
-    m_bdOfset = bv - m_vt*qLn( 0.005/m_satCur );
-    m_bdCrit  = m_vt*qLn( m_vt/(qSqrt(2)*m_satCur) );
-    m_changed = true;
+    m_bvceoSet = bv < 0 ? -bv : bv;
+    applyBreakdown();
 }
 
 void eBJT::setBvebo( double bv )
 {
-    if( bv < 0 ) bv = -bv;
-    m_bvebo   = bv;
-    m_ebOfset = bv - m_vt*qLn( 0.005/m_satCur );
+    m_bveboSet = bv < 0 ? -bv : bv;
+    applyBreakdown();
+}
+
+// A typed breakdown voltage applies always (circuits saved before the Ratings check); with
+// Ratings on, one left at 0 comes from the rating [INFERRED: a rating is the guaranteed minimum;
+// small-signal parts break down E-B at 6.5-8 V for a 5 V VEBO, C-E some 20 % above VCEO]
+void eBJT::applyBreakdown()
+{
+    m_bvceo = m_bvceoSet > 0 ? m_bvceoSet : ( m_ratings ? 1.2*m_vceoR : 0 );
+    m_bvebo = m_bveboSet > 0 ? m_bveboSet : ( m_ratings ? 1.4*m_veboR : 0 );
+    m_bdOfset = m_bvceo - m_vt*qLn( 0.005/m_satCur );
+    m_bdCrit  = m_vt*qLn( m_vt/(qSqrt(2)*m_satCur) );
+    m_ebOfset = m_bvebo - m_vt*qLn( 0.005/m_satCur );
     m_changed = true;
+}
+
+double eBJT::modelRating( int i )
+{
+    if( !m_bjts.contains( m_model ) ) return 0;
+    bjtData_t d = m_bjts.value( m_model );
+    return i == 0 ? d.vceo : i == 1 ? d.vebo : i == 2 ? d.icmax : d.ptot;
 }
 
 // Newton step limit on a breakdown voltage (pnp-signed), the same damping as a zener's
@@ -421,6 +437,8 @@ void eBJT::setModel( QString model )
     setEarly( d.va );
     setCje( d.cje*1e-12 ); setVje( d.vje ); setMje( d.mje );
     setCjc( d.cjc*1e-12 ); setVjc( d.vjc ); setMjc( d.mjc );
+    m_vceoR = d.vceo; m_veboR = d.vebo; m_icMax = d.icmax; m_ptot = d.ptot;
+    applyBreakdown();
     m_applying = false;
     m_model = model;
     m_changed = true;
@@ -459,6 +477,10 @@ void eBJT::getModels() // Static: resources/data/bjts.model
                     d.cjc = item.attribute("cjc").toDouble();
                     d.vjc = item.hasAttribute("vjc") ? item.attribute("vjc").toDouble() : 0.75;
                     d.mjc = item.hasAttribute("mjc") ? item.attribute("mjc").toDouble() : 0.33;
+                    d.vceo  = item.attribute("vceo").toDouble();    // Ratings (0 when absent)
+                    d.vebo  = item.attribute("vebo").toDouble();
+                    d.icmax = item.attribute("icmax").toDouble();
+                    d.ptot  = item.attribute("ptot").toDouble();
                     QString name = item.attribute("name");
                     if( d.gain > 0 && d.satCur > 0 && !name.isEmpty() ){
                         m_bjts.insert( name, d );
@@ -492,7 +514,7 @@ void eBJT::simState( StateIO& s )
     s.io( m_PNP );
     s.io( m_gmin );
     s.io( m_gminDropped );
-    s.io( m_bvceo );
+    s.io( m_bvceo );     // Effective (the typed values and the ratings are properties)
     s.io( m_voltCE );
     s.io( m_bdOfset );
     s.io( m_bdCrit );
