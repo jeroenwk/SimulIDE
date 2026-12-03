@@ -8,6 +8,7 @@
 
 #include "e-bjt.h"
 #include "component.h"
+#include "partratings.h"
 
 class LibraryItem;
 
@@ -47,13 +48,10 @@ class BJT : public Component, public eBJT
         region_t m_region;
         region_t m_base;        // From the voltages alone (OFF / ACTIVE / SAT / BREAKDOWN)
 
-        // Ratings check: |IC| and the power held since m_lastT, their 100 ms averages
-        void average( uint64_t t );
-        double avgAt( double now, double avg, uint64_t t );
+        // Ratings check: |IC| and the power, their 100 ms averages, the PEAK latch
         void setRegion( uint64_t t, double icAvg, double pAvg );
-        double   m_icNow, m_pNow, m_icAvg, m_pAvg, m_vceMax, m_vceNow, m_vebNow;
-        uint64_t m_lastT, m_peakT;
-        bool     m_peaked;
+        PartRatings m_rat;
+        double m_vceMax, m_vceNow, m_vebNow;
 };
 
 #endif

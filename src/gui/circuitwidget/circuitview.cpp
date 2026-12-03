@@ -31,6 +31,7 @@
 #include "e-jfet.h"
 #include "e-currreg.h"
 #include "e-bjt.h"
+#include "e-mosfet.h"
 #include "linker.h"
 #include "keyboardcontroller.h"
 #include "pin.h"
@@ -56,6 +57,7 @@ CircuitView::CircuitView( QWidget *parent )
     eJfet::getModels();
     eCurrReg::getModels();
     eBJT::getModels();
+    eMosfet::getModels();
 
     //viewport()->setFixedSize( 3200, 2400 );
     bool scrollBars = MainWindow::self()->settings()->value( "Circuit/showScroll" ).toBool();

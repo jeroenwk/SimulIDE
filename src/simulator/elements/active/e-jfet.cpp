@@ -50,6 +50,7 @@ eJfet::eJfet( QString id )
     m_satCur = 33.57e-15;
     m_emCoef = 1;
     m_bv     = 0;
+    m_bvSet  = 0;
     m_model  = "Custom";
     updateVcrit();
 }
@@ -294,8 +295,19 @@ void eJfet::setModel( QString model )
     m_cgs.setCj0( d.cgs ); m_cgd.setCj0( d.cgd );   // A model brings its capacitances (create-circuit #628)
     setPb( d.pb );
     setMjg( d.mj );
+    m_vdsR = d.vds; m_vgsR = d.vgs; m_igR = d.ig; m_ptot = d.ptot;   // Ratings (the model's)
+    m_ratDef[0] = d.vds; m_ratDef[1] = d.vgs; m_ratDef[2] = d.ig; m_ratDef[3] = d.ptot;
+    applyBreakdown();
     updateVcrit();
 }
+
+void eJfet::applyBreakdown()
+{
+    m_bv = m_bvSet > 0 ? m_bvSet : ( m_ratings && m_vgsR > 0 ? 1.2*m_vgsR : 0 );
+    m_changed = true;
+}
+
+
 
 QStringList eJfet::modelNames() { return m_names; }
 
@@ -330,6 +342,10 @@ void eJfet::getModels() // Static: resources/data/jfets.model
                     d.cgd = item.attribute("cgd").toDouble()*1e-12;
                     d.pb  = item.hasAttribute("pb") ? item.attribute("pb").toDouble() : 1;   // SPICE defaults
                     d.mj  = item.hasAttribute("m")  ? item.attribute("m").toDouble()  : 0.5;
+                    d.vds  = item.attribute("vds").toDouble();    // Ratings; absent: 0
+                    d.vgs  = item.attribute("vgs").toDouble();
+                    d.ig   = item.attribute("ig").toDouble();
+                    d.ptot = item.attribute("ptot").toDouble();
                     QString name = item.attribute("name");
                     if( d.beta > 0 && d.vto < 0 && d.satCur > 0 ){
                         m_jfets.insert( name, d );

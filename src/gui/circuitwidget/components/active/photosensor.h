@@ -18,6 +18,7 @@
 #define PHOTOSENSOR_H
 
 #include "dialed.h"
+#include "partratings.h"
 #include "e-element.h"
 
 class LibraryItem;
@@ -169,6 +170,9 @@ struct phototranData_t {
     double bvceo;   // V
     double cje;     // F
     double cjc;     // F
+    double vceo;    // V   Ratings (specs/saturation-and-fet-ratings.md § 6; 0 = not checked)
+    double icmax;   // A
+    double ptot;    // W
 };
 
 class Phototransistor : public PhotoSensor
@@ -185,8 +189,25 @@ class Phototransistor : public PhotoSensor
 
         virtual void initialize() override;
         virtual void stamp() override;
+        virtual void voltChanged() override;
+        virtual void stepSettled() override;
+        virtual void updateStep() override;
 
         virtual void setModel( QString m ) override;
+        virtual QString toString() override;   // Ratings at the model's values are left out
+
+        // Ratings check (specs/saturation-and-fet-ratings.md § 6): states only while it is on
+        bool ratings() { return m_ratings; }
+        void setRatings( bool on );
+        double vceoR() { return m_data.vceo; }
+        void setVceoR( double v ) { m_data.vceo = v > 0 ? v : 0; }
+        double icMax() { return m_data.icmax; }
+        void setIcMax( double a ) { m_data.icmax = a > 0 ? a : 0; }
+        double ptot() { return m_data.ptot; }
+        void setPtot( double w ) { m_data.ptot = w > 0 ? w : 0; }
+        double icAvg();
+        double pAvg();
+        double vceMax() { return m_vceMax; }
 
         double gain();
         void setGain( double g );
@@ -213,6 +234,14 @@ class Phototransistor : public PhotoSensor
         void applyData();
 
         enum { P_B=P_BASE_COUNT, P_COUNT };
+
+        enum region_t { regNone=-1, regOff=0, regActive, regSat, regBreak, regOverV, regOver, regPeak };
+        void setRegion( uint64_t t, double icAvg, double pAvg );
+        region_t m_region = regNone;
+        region_t m_base = regNone;
+        bool   m_ratings = false;
+        PartRatings m_rat;
+        double m_vceMax = 0, m_vceNow = 0;
 
         bool m_basePin;
         phototranData_t m_data;

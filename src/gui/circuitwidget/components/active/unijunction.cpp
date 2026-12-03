@@ -7,6 +7,7 @@
 #include <QDomDocument>
 
 #include "unijunction.h"
+#include "boolprop.h"
 #include "theme.h"
 #include "itemlibrary.h"
 #include "simulator.h"
@@ -35,8 +36,8 @@ enum { P_PNP_C=0, P_NPN_C, P_NPN_B, P_SH_A, P_SH_K, P_PNP_B, P_RB2_G, P_RB1_G, P
 void Unijunction::getModels() // Static
 {
     if( !m_puts.isEmpty() ) return;
-    m_puts.insert("Custom", {0, 0, 0, 0, 0} );
-    m_ujts.insert("Custom", {0, 0, 0, 0, 0} );
+    m_puts.insert("Custom", {0, 0, 0, 0, 0, 0, 0, 0, 0} );
+    m_ujts.insert("Custom", {0, 0, 0, 0, 0, 0, 0, 0, 0} );
 
     QString modelsFile = MainWindow::self()->getDataFilePath("unijunctions.model");
     QDomDocument domDoc = fileToDomDoc( modelsFile, "Unijunction::getModels");
@@ -59,6 +60,10 @@ void Unijunction::getModels() // Static
                     d.shunt = item.attribute("shunt").toDouble();
                     d.rbb   = item.attribute("rbb").toDouble();
                     d.eta   = item.attribute("eta").toDouble();
+                    d.iav   = item.attribute("iav").toDouble();    // Ratings; absent: 0
+                    d.ipk   = item.attribute("ipk").toDouble();
+                    d.vmax  = item.attribute("vmax").toDouble();
+                    d.ptot  = item.attribute("ptot").toDouble();
                     if     ( type == "put") m_puts.insert( item.attribute("name"), d );
                     else if( type == "ujt") m_ujts.insert( item.attribute("name"), d );
                 }
@@ -79,7 +84,8 @@ Unijunction::Unijunction( QString type, QString id, bool ujt )
     m_gateNode = nullptr;
 
     // Defaults if no model file is found: the first datasheet part of each kind
-    m_data = ujt ? unijData_t{ 100, 4.2, 1e6, 7000, 0.65 } : unijData_t{ 100, 10, 150e3, 0, 0 };
+    m_data = ujt ? unijData_t{ 100, 4.2, 1e6, 7000, 0.65, 0.05, 2, 35, 0.3 } : unijData_t{ 100, 10, 150e3, 0, 0, 0.15, 1, 40, 0.3 };
+    m_ratDef = m_ratInit = m_data;
 
     m_pin.resize( 3 );
     setNumEpins( P_COUNT );
@@ -125,6 +131,127 @@ void Unijunction::initialize()
 {
     m_midNode = new eNode( m_elmId+"-mid");
     if( m_ujt ) m_gateNode = new eNode( m_elmId+"-gate");
+    m_region = m_base = regNone;
+    m_rat.reset();
+    m_vNow = 0;
+    if( m_stateLog ) clearStates();
+}
+
+// ---- Ratings check (specs/saturation-and-fet-ratings.md § 7) -----------------------------------
+QList<ComProperty*> Unijunction::ratingProps()
+{
+    QString v = m_ujt ? tr("Interbase Voltage (VB2B1)") : tr("Anode-Cathode Voltage (VAK)");
+    QString i = m_ujt ? tr("Emitter Current, average") : tr("Anode Current, average (IT)");
+    QString k = m_ujt ? tr("Emitter Current, peak") : tr("Anode Current, peak (ITRM)");
+    return {
+        new BoolProp<Unijunction>("Ratings", tr("Ratings check (states, OVER / PEAK / OVERVOLT)"), ""
+                                 , this, &Unijunction::ratings, &Unijunction::setRatings ),
+        new DoubProp<Unijunction>("IAV" , i, "A", this, &Unijunction::iavR,  &Unijunction::setIavR ),
+        new DoubProp<Unijunction>("IPK" , k, "A", this, &Unijunction::ipkR,  &Unijunction::setIpkR ),
+        new DoubProp<Unijunction>("VMAX", v, "V", this, &Unijunction::vmaxR, &Unijunction::setVmaxR ),
+        new DoubProp<Unijunction>("Ptot", tr("Total Power (Ptot)"), "W", this, &Unijunction::ptot, &Unijunction::setPtot ),
+    };
+}
+
+void Unijunction::setRatings( bool on )
+{
+    if( on == m_ratings ) return;
+    if( Simulator::self()->isRunning() ) CircuitWidget::self()->powerCircOff();   // The callbacks
+    m_ratings = on;
+    if( on ){ enableStates( true ); Simulator::self()->addToUpdateList( this ); }   // updateStep: quiet circuits
+    else Simulator::self()->remFromUpdateList( this );
+}
+
+void Unijunction::voltChanged()
+{
+    if( m_ratings ) Simulator::self()->addToSettled( this );
+}
+
+void Unijunction::updateStep()
+{
+    if( m_ratings && m_base != regNone ){   // A quiet circuit: the averages still move (as the BJT)
+        uint64_t t = Simulator::self()->circTime();
+        setRegion( t, m_rat.iAvgAt( t ), m_rat.pAvgAt( t ) );
+    }
+}
+
+double Unijunction::iAvg() { return m_rat.iAvgAt( Simulator::self()->circTime() ); }
+double Unijunction::pAvg() { return m_rat.pAvgAt( Simulator::self()->circTime() ); }
+
+double Unijunction::mainCurrent()
+{
+    if( !m_pin[0]->getEnode() || !m_pin[0]->hasTrueCurrent() ) return 0;
+    double i = m_pin[0]->trueCurrent();      // The PNP's emitter: into the part
+    return std::isnan( i ) ? 0 : i;
+}
+
+// ON while the emitter / anode carries more than 1 mA (off below 0.5 mA). Power: iE (VE - VK)
+// plus, for the UJT, the interbase current x VB2B1 (exact by KCL); the PUT's gate term (µA) is
+// left out
+void Unijunction::stepSettled()
+{
+    if( !m_pin[0]->getEnode() || !m_pin[1]->getEnode() ) return;
+    double vA = m_pin[0]->getVoltage(), vK = m_pin[1]->getVoltage();
+    double vX = m_pin[2]->getEnode() ? m_pin[2]->getVoltage() : vK;
+    double iA = mainCurrent();
+
+    region_t r = m_base;
+    if( r == regOn ){ if( iA < 0.5e-3 ) r = regOff; }
+    else r = ( iA > 1e-3 ) ? regOn : regOff;
+    m_base = r;
+
+    double p = iA*( vA-vK );
+    if( m_ujt && m_pin[2]->getEnode() ) p += m_rb2->current()*( vX-vK );
+    uint64_t t = Simulator::self()->circTime();
+    m_rat.sample( t, qFabs( iA ), qMax( 0.0, p ) );
+    m_vNow = m_ujt ? ( vX-vK ) : qFabs( vA-vK );
+    setRegion( t, m_rat.iAvg, m_rat.pAvg );
+}
+
+// PEAK > OVER > OVERVOLT > OFF / ON
+void Unijunction::setRegion( uint64_t t, double iAvg, double pAvg )
+{
+    region_t r = m_base;
+    bool peaked = m_rat.peak( t, m_data.ipk );
+    bool was = ( m_region == regOver );
+    bool over = PartRatings::over( iAvg, m_data.iav, was ) || PartRatings::over( pAvg, m_data.ptot, was );
+    double fv = ( m_region == regOverV ) ? 0.98 : 1;
+    bool overV = m_data.vmax > 0 && m_vNow > fv*m_data.vmax;
+    if     ( peaked ) r = regPeak;
+    else if( over   ) r = regOver;
+    else if( overV  ) r = regOverV;
+
+    if( r == m_region ) return;
+    m_region = r;
+    if     ( r == regOff   ) reportState("OFF", stOff );
+    else if( r == regOn    ) reportState("ON",  stOn );
+    else if( r == regOverV ) reportState("OVERVOLT", stFault );
+    else if( r == regOver  ) reportState("OVER",     stFault );
+    else                     reportState("PEAK",     stFault );
+}
+
+QString Unijunction::toString()
+{
+    const unijData_t& d = ( m_model == "Custom" ) ? m_ratInit : m_ratDef;
+    QString item = "\n<item ";
+    for( propGroup pg : m_propGroups )
+    {
+        if( pg.name == "Board" && !Circuit::self()->getBoard() ) continue;   // As CompBase::toString
+        for( ComProperty* prop : pg.propList )
+        {
+            QString n = prop->name();
+            if( ( n == "Ratings" && !m_ratings )
+             || ( n == "IAV"  && m_data.iav  == d.iav )
+             || ( n == "IPK"  && m_data.ipk  == d.ipk )
+             || ( n == "VMAX" && m_data.vmax == d.vmax )
+             || ( n == "Ptot" && m_data.ptot == d.ptot ) ) continue;
+            QString val = prop->toString();
+            if( val.isEmpty() ) continue;
+            item += n+"=\""+val+"\" ";
+        }
+    }
+    item += "/>\n";
+    return item;
 }
 
 void Unijunction::stamp()   // Before the inner elements' own stamps (they come later in the list)
@@ -146,6 +273,9 @@ void Unijunction::stamp()   // Before the inner elements' own stamps (they come 
         m_ePin[P_RB1_K]->setEnode( nodeK );
     }
     applyData();
+    if( m_ratings ){              // Only then: callbacks on the pins' nodes (states, check)
+        for( Pin* p : { m_pin[0], m_pin[1], m_pin[2] } ) if( p->getEnode() ) p->getEnode()->voltChangedCallback( this );
+    }
 }
 
 void Unijunction::applyData()
@@ -167,6 +297,7 @@ void Unijunction::setModel( QString m )
     if( m == "Custom" ) return;
     if( Simulator::self()->isRunning() ) CircuitWidget::self()->powerCircOff();
     m_data = models.value( m );
+    m_ratDef = m_data;
 }
 
 void Unijunction::custom()
@@ -237,6 +368,7 @@ PUT::PUT( QString type, QString id )
         new DoubProp<PUT>("Shunt", tr("NPN base shunt (sets the peak current)"), "Ω"
                          , this, &PUT::shunt, &PUT::setShunt ),
     },0} );
+    addPropGroup( { tr("Ratings"), ratingProps(), 0 } );
     addPropGroup( { tr("Capacitance"), {
         new DoubProp<PUT>("Cj1", tr("Anode-Gate junction (J1) at 0 V"), "pF"
                          , this, &PUT::cj1, &PUT::setCj1 ),
@@ -247,6 +379,7 @@ PUT::PUT( QString type, QString id )
     },0} );
     m_setting = true;
     setModel( m_puts.contains("2N6027") ? "2N6027" : "Custom" );
+    m_ratInit = m_data;
     m_setting = false;
 }
 PUT::~PUT(){}
@@ -327,6 +460,7 @@ UJT::UJT( QString type, QString id )
         new DoubProp<UJT>("Shunt", tr("NPN base shunt (sets the peak current)"), "Ω"
                          , this, &UJT::shunt, &UJT::setShunt ),
     },0} );
+    addPropGroup( { tr("Ratings"), ratingProps(), 0 } );
     addPropGroup( { tr("Capacitance"), {
         new DoubProp<UJT>("Cj1", tr("Emitter junction (J1) at 0 V"), "pF"
                          , this, &UJT::cj1, &UJT::setCj1 ),
@@ -337,6 +471,7 @@ UJT::UJT( QString type, QString id )
     },0} );
     m_setting = true;
     setModel( m_ujts.contains("2N2646") ? "2N2646" : "Custom" );
+    m_ratInit = m_data;
     m_setting = false;
 }
 UJT::~UJT(){}
@@ -385,6 +520,12 @@ void Unijunction::simState( StateIO& s )
     eElement::simState( s );
     s.io( m_ujt );
     s.io( m_setting );
+    if( m_ratings ){      // Only then: keyframes of circuits without the check are unchanged
+        s.io( m_region ); s.io( m_base );
+        s.io( m_rat.iNow ); s.io( m_rat.pNow ); s.io( m_rat.iAvg ); s.io( m_rat.pAvg );
+        s.io( m_rat.lastT ); s.io( m_rat.peakT ); s.io( m_rat.peaked );
+        s.io( m_vNow );
+    }
 }
 
 void UJT::simState( StateIO& s )

@@ -21,6 +21,7 @@
 
 #include "component.h"
 #include "e-element.h"
+#include "partratings.h"
 
 class LibraryItem;
 class eBJT;
@@ -33,6 +34,10 @@ struct unijData_t {
     double shunt;   // NPN base-emitter shunt (Ω): sets the peak current
     double rbb;     // UJT interbase resistance (Ω)
     double eta;     // UJT intrinsic standoff ratio
+    double iav;     // Ratings (specs/saturation-and-fet-ratings.md § 7; 0 = not checked): A, emitter / anode average
+    double ipk;     // A, peak
+    double vmax;    // V, UJT interbase VB2B1, PUT anode-cathode
+    double ptot;    // W
 };
 
 class Unijunction : public Component, public eElement
@@ -45,6 +50,25 @@ class Unijunction : public Component, public eElement
 
         virtual void initialize() override;
         virtual void stamp() override;
+        virtual void voltChanged() override;
+        virtual void stepSettled() override;
+        virtual void updateStep() override;
+        virtual QString toString() override;   // Ratings at the model's values are left out
+
+        // Ratings check (specs/saturation-and-fet-ratings.md § 7): states only while it is on
+        bool ratings() { return m_ratings; }
+        void setRatings( bool on );
+        double iavR() { return m_data.iav; }
+        void setIavR( double a ) { m_data.iav = a > 0 ? a : 0; }
+        double ipkR() { return m_data.ipk; }
+        void setIpkR( double a ) { m_data.ipk = a > 0 ? a : 0; }
+        double vmaxR() { return m_data.vmax; }
+        void setVmaxR( double v ) { m_data.vmax = v > 0 ? v : 0; }
+        double ptot() { return m_data.ptot; }
+        void setPtot( double w ) { m_data.ptot = w > 0 ? w : 0; }
+        double iAvg();
+        double pAvg();
+        double mainCurrent();     // Into the emitter / anode (A)
 
         QString model() { return m_model; }
         void setModel( QString m );
@@ -71,11 +95,22 @@ class Unijunction : public Component, public eElement
         void applyData();
         QString modelList();
 
+        QList<ComProperty*> ratingProps();
+        enum region_t { regNone=-1, regOff=0, regOn, regOverV, regOver, regPeak };
+        void setRegion( uint64_t t, double iAvg, double pAvg );
+        region_t m_region = regNone;
+        region_t m_base = regNone;
+        bool   m_ratings = false;
+        PartRatings m_rat;
+        double m_vNow = 0;
+
         bool m_ujt;
         bool m_setting;          // Applying a model: don't switch to Custom
 
         QString m_model;
         unijData_t m_data;
+        unijData_t m_ratDef;     // Ratings of the last named model: not saved at these
+        unijData_t m_ratInit;    // A new part's (its default model): for Custom
 
         eBJT* m_pnp;
         eBJT* m_npn;

@@ -28,6 +28,7 @@ struct jfetData_t{
     double emCoef;
     double cgs, cgd; // F, gate junction capacitances at 0 V (0 = none)
     double pb, mj;   // Their junction potential and grading coefficient
+    double vds, vgs, ig, ptot;   // Absolute maximum ratings (V, V reverse gate, A forward gate, W; 0 = not given)
 };
 
 class eJfet : public eElement
@@ -55,8 +56,25 @@ class eJfet : public eElement
 
         // Gate breakdown (BV, V; 0 = none): each gate junction conducts in reverse beyond -BV,
         // Is*exp((-V-BV)/(N*Vt)), like the diode's breakdown
-        double bv() { return m_bv; }
-        void setBv( double bv ) { m_bv = ( bv > 0 ) ? bv : 0; m_changed = true; }
+        double bv() { return m_bvSet; }   // The typed value (0 = none: with Ratings on, BV then comes from VGS)
+        void setBv( double bv ) { m_bvSet = ( bv > 0 ) ? bv : 0; applyBreakdown(); }
+
+        // Ratings check (specs/saturation-and-fet-ratings.md § 5): with it on, a BV left at 0 is
+        // 1.2 x VGS [INFERRED, as the BJT's]
+        bool ratings() { return m_ratings; }
+        void setRatings( bool on ) { m_ratings = on; applyBreakdown(); }
+        double vdsR() { return m_vdsR; }
+        void setVdsR( double v ) { m_vdsR = v > 0 ? v : 0; }
+        double vgsR() { return m_vgsR; }
+        void setVgsR( double v ) { m_vgsR = v > 0 ? v : 0; applyBreakdown(); }
+        double igR() { return m_igR; }
+        void setIgR( double a ) { m_igR = a > 0 ? a : 0; }
+        double ptot() { return m_ptot; }
+        void setPtot( double w ) { m_ptot = w > 0 ? w : 0; }
+        // Not saved at this value: a named model's ratings; for Custom the part's defaults (a new
+        // part's model), so a Custom part with other ratings saves them
+        double modelRating( int i ) { return ( m_model == "Custom" ) ? m_ratInit[i] : m_ratDef[i]; }
+        void keepInitRatings() { for( int i=0; i<4; ++i ) m_ratInit[i] = m_ratDef[i]; }
 
         bool pChannel() { return m_pChannel; }
         virtual void setPchannel( bool p ) { m_pChannel = p; m_changed = true; }
@@ -99,7 +117,13 @@ class eJfet : public eElement
         double m_lambda;
         double m_satCur;
         double m_emCoef;
-        double m_bv;
+        double m_bv;     // Effective (0 = none)
+        double m_bvSet;  // Typed
+        void applyBreakdown();
+        bool   m_ratings = false;
+        double m_vdsR = 0, m_vgsR = 0, m_igR = 0, m_ptot = 0;
+        double m_ratDef[4]  = { 0, 0, 0, 0 };
+        double m_ratInit[4] = { 0, 0, 0, 0 };
         double m_vt;     // N·kT/q
         double m_vCrit;
 

@@ -1,0 +1,16 @@
+# Benchmark of specs/saturation-and-fet-ratings.md § 8: tools/sim_bench.sh --list specs/saturation-and-fet-ratings/bench.txt
+# Each circuit as saved (the new features off), then with the feature on.
+lc_tank        | 2s    | ../books/aoe/fig1_106_lc_tank_bandpass.sim1
+lc_tank_isat   | 2s    | ../books/aoe/fig1_106_lc_tank_bandpass.sim1 | comp set L1 Isat=1000
+board_ref      | 100ms | ../led_driver/sim/board_mains_reference.sim1
+board_ref_isat3| 100ms | ../led_driver/sim/board_mains_reference.sim1 | comp set T1 Isat=3
+board_ref_isat1| 100ms | ../led_driver/sim/board_mains_reference.sim1 | comp set T1 Isat=1
+board_ref_mrat | 100ms | ../led_driver/sim/board_mains_reference.sim1 | comp set M1 Ratings=true; comp set M1 VDS=500
+mos_switch     | 5s    | ../books/aoe/fig3_3_mosfet_power_switch.sim1
+mos_switch_on  | 5s    | ../books/aoe/fig3_3_mosfet_power_switch.sim1 | comp set Q1 Ratings=true
+jfet_colpitts  | 20ms  | ../books/aoe/fig7_38_jfet_colpitts_osc-b.sim1
+jfet_colp_on   | 20ms  | ../books/aoe/fig7_38_jfet_colpitts_osc-b.sim1 | comp set Q1 Ratings=true
+ujt_osc        | 5s    | ../books/scherz/fig4_108_ujt_relaxation_oscillator.sim1
+ujt_osc_on     | 5s    | ../books/scherz/fig4_108_ujt_relaxation_oscillator.sim1 | comp set Q1 Ratings=true
+photo_ce       | 5s    | ../books/scherz/fig5_24_phototransistor_common_emitter-b.sim1
+photo_ce_on    | 5s    | ../books/scherz/fig5_24_phototransistor_common_emitter-b.sim1 | comp set Q Ratings=true

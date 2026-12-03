@@ -73,3 +73,10 @@ What the model leaves out:
 The test also runs the books' relaxation oscillators: a UJT with 47 k and 100 nF at 12 V
 (193 Hz by the formula with VP = 0.65·12 + 0.45 V and VV = 0.7 V; the model gives 193 Hz)
 and a PUT on a 10 k / 10 k gate divider with 100 k and 100 nF (141 Hz; model 139 Hz).
+
+## Ratings check
+
+`Ratings` (off by default) gives the UJT and the PUT states, OFF / ON (more than 1 mA into the
+emitter / anode), and checks `IAV` (average current), `IPK` (peak), `VMAX` (UJT VB2B1, PUT VAK) and
+`Ptot` from the model (2N2646: 50 mA, 2 A, 35 V, 300 mW; 2N6027/8: 150 mA, 1 A, 40 V, 300 mW;
+recalled): PEAK, OVER, OVERVOLT. `specs/saturation-and-fet-ratings.md` § 7.

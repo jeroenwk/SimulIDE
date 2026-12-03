@@ -6,8 +6,20 @@
 #ifndef EMOSFET_H
 #define EMOSFET_H
 
+#include <QHash>
+#include <QStringList>
 #include "e-resistor.h"
 #include "e-junctioncap.h"
+
+// A MOSFET model (resources/data/mosfets.model): the channel's RDSon (at VGS 10 V), threshold and
+// constant gate capacitances, and the absolute maximum ratings the Ratings check uses
+struct mosfetData_t{
+    bool   pChannel;
+    double rdson;      // Ω at VGS = 10 V
+    double vth;        // V, VGS(th) typical (magnitude for P channel)
+    double cgs, cgd;   // F
+    double vds, vgs, id, idm, ptot;   // V, V, A, A, W (0 = not given)
+};
 
 class eMosfet : public eResistor
 {
@@ -25,15 +37,21 @@ class eMosfet : public eResistor
 
         // Gate capacitances G-S and G-D, constant (0 = none; typical 20 / 5 pF while noise is on)
         double cgs() { return m_cgs.cj0(); }
-        void setCgs( double c ) { m_cgs.setCj0( c ); }
+        void setCgs( double c ) { if( differs( c, cgs() ) ) toCustom("Cgs"); m_cgs.setCj0( c ); }
         double cgd() { return m_cgd.cj0(); }
-        void setCgd( double c ) { m_cgd.setCj0( c ); }
+        void setCgd( double c ) { if( differs( c, cgd() ) ) toCustom("Cgd"); m_cgd.setCj0( c ); }
 
         bool pChannel() { return m_Pchannel; }
-        virtual void setPchannel( bool p ) { m_Pchannel = p; m_changed = true; }
+        virtual void setPchannel( bool p ) { if( p != m_Pchannel ) toCustom("P_Channel"); m_Pchannel = p; m_changed = true; }
 
         bool depletion() { return m_depletion; }
-        virtual void setDepletion( bool d ) { m_depletion = d; m_changed = true; }
+        virtual void setDepletion( bool d ) { if( d != m_depletion ) toCustom("Depletion"); m_depletion = d; m_changed = true; }
+
+        // Models (specs/saturation-and-fet-ratings.md § 4.1): "Custom" keeps the values
+        QString model() { return m_model; }
+ static void getModels();
+ static QStringList modelNames();
+ static bool modelData( QString name, mosfetData_t* d );
 
         double rdson() { return m_RDSon; }
         void setRDSon( double rdson );
@@ -42,6 +60,14 @@ class eMosfet : public eResistor
         void setThreshold( double th );
         
     protected:
+ static bool differs( double a, double b ){ return qAbs( a-b ) > 1e-4*qMax( qAbs(a), qAbs(b) ); }
+        void toCustom( const char* prop );
+        QString m_model = "Custom";
+        bool    m_applying = false;   // A model is setting the values: keep its name
+
+ static QHash<QString, mosfetData_t> m_mosfets;
+ static QStringList m_names;
+
         void updateValues();
         double channel( double vgs, double vds );   // Drain current (into D) of the model at these
         void stampGm( double gm );                  // The gm terms (VCCS from G-S into D-S)

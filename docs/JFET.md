@@ -91,6 +91,15 @@ To add a part, add a line to `jfets.model` from its SPICE `.model` (Beta, Vto, L
 Cgd in pF, Pb, M) and
 restart SimulIDE.
 
+## Ratings check
+
+`Ratings` (off by default) checks the part against its absolute maximum ratings, `VDS`, `VGS` (reverse
+gate voltage), `IG` (forward gate current) and `Ptot`, which a `Model` sets (recalled from the
+makers' sheets, to be checked: electronics TODO `bjt-ratings-verify`). With it on, a `BV` left at 0
+becomes 1.2 × `VGS` [INFERRED], and the state adds OVER (100 ms average of the forward gate current
+or of the power above its rating), BREAKDOWN (reverse gate current above 10 µA) and OVERVOLT. Off,
+nothing of it runs and a saved circuit is unchanged. `specs/saturation-and-fet-ratings.md` § 5.
+
 ## Samples
 
 `samples/jfet/`: a published 2N3819 amplifier that does not work (its divider forward-biases the
