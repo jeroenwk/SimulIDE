@@ -1,7 +1,7 @@
 # Live inspection (⌥ over a part)
 
 Status: phase 1, the mini scope, trigger level, single-trace cycling and speed keys implemented
-(2026-12-03), branch `feature/live-inspect`.
+(2026-12-03), merged into main (2ec0d13).
 
 ## Behaviour
 
