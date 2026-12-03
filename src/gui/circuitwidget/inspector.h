@@ -14,11 +14,15 @@
 #include <QWidget>
 #include <QHash>
 #include <QElapsedTimer>
+#include <QVector>
+#include <QPair>
 
 #include "updatable.h"
 #include "e-element.h"
 
 class Component;
+class Connector;
+class ConnectorLine;
 class Pin;
 class InspectPopup;
 
@@ -30,13 +34,15 @@ struct InspectRow
     char    kind;
 };
 
-// A value of a part the popup can show and trace: V a → b, or the current into a (b null)
+// A value the popup can show and trace. V: a − b (b null: ground). I: the current into a, or,
+// for a wire (w not empty), Σ w·I(pin) over the pins of its net (CurrentFlow::weights)
 struct InspectChannel
 {
     QString name;
     char    kind;
     Pin*    a;
     Pin*    b;
+    QVector<QPair<Pin*,double>> w;
 };
 
 // Samples the hovered part's channels (all its possible rows) after each solved step (simulation
@@ -62,7 +68,7 @@ class InspectSampler : public eElement
         static constexpr int capacity = 4096;
 
     private:
-        struct Ch { Pin* a; Pin* b; };
+        struct Ch { char kind; Pin* a; Pin* b; QVector<QPair<Pin*,double>> w; };
         Ch  m_ch[maxCh];
         volatile int m_nCh = 0;
         uint64_t m_dt   = 1;
@@ -85,13 +91,23 @@ class Inspector : public Updatable
         // CLI inspect --show: the popup on comp without ⌥ (at its centre, pointer untouched); null: off
         void showOn( Component* comp, bool scope=false );   // scope: as ⌥⇧ (mini scope forced)
         Component* shownOn() { return m_forced; }
+        // CLI inspect <wire> --show: the popup on a wire (current positive → or ↓ on its first segment)
+        void showOnWire( Connector* con, bool scope=false );
+        Connector* shownOnWire() { return m_forcedWire; }
+
+        // Wire voltages are shown relative to ground or to a rail (⌥Tab over a wire: the next one)
+        static QList<Component*> refRails();         // The circuit's rails, by label
+        Component* refRail();                         // The current reference (null: ground)
+        void setRefRail( Component* rail );           // null: ground
+        static QString refName( Component* rail );    // "GND", or the rail's label
         // Space while a popup with a mini scope is up: freeze / resume the scope (true: done)
         bool toggleFreeze();
         bool scopeShown();
         bool popupShown();
         // A key while a popup is up (all ⌥ keys and Space reach it first): Space freeze / resume,
         // ⌥↑ / ⌥↓ trigger level ±2 % of the range (⇧: 10 %), ⌥⌫ level back to automatic,
-        // ⌥Tab / ⌥⇧Tab one shown value at a time in the scope, then back to the configured traces,
+        // ⌥Tab / ⌥⇧Tab one shown value at a time in the scope, then back to the configured traces
+        // (over a wire: the voltage reference, ground then each rail),
         // ⌥← / ⌥→ the simulation speed (a preset down / up)
         void keyPress( class QKeyEvent* k );
         bool frozen() { return m_frozen; }
@@ -107,6 +123,11 @@ class Inspector : public Updatable
         // Every value comp can show (Show flags ignored), in row order
         static QList<InspectChannel> channels( Component* comp );
         static QString readout( Component* comp );
+        // A wire's channels: its voltage relative to `ref` (null: ground) and its current, positive
+        // along the segment `line` to the right (horizontal) or down (vertical); null: first segment
+        static QList<InspectChannel> wireChannels( Connector* con, ConnectorLine* line, Component* ref );
+        static QList<InspectRow> wireRows( Connector* con, ConnectorLine* line, Component* ref );
+        static QString wireReadout( Connector* con, ConnectorLine* line, Component* ref );
 
         // Mini scope pins: the part's main voltage (a → b) and the current into `i`
         static void scopePins( Component* comp, Pin*& a, Pin*& b, Pin*& i );
@@ -125,13 +146,21 @@ class Inspector : public Updatable
         void setCursorMode( cursor_t m );
         void placePopup();
         void stopScope();
-        Component* partAt( QPoint viewportPos );
+        // The part or the wire segment under the pointer (the topmost); both null: nothing
+        void itemAt( QPoint viewportPos, Component*& comp, ConnectorLine*& line );
+        bool hasTarget() { return m_target || m_wire; }
+        void newTarget( QString title );             // Popup up for a new part or wire
 
         static int m_opacity;
 
         cursor_t      m_cursor = curNone;
         Component*    m_target = nullptr;
         Component*    m_forced = nullptr;
+        Connector*    m_wire   = nullptr;   // The wire inspected (m_target null then)
+        ConnectorLine* m_wireLine = nullptr; // Its segment under the pointer: the current's direction
+        Connector*    m_forcedWire = nullptr;
+        QString       m_refUid;             // The voltage reference of wires: a rail ("": ground)
+        QString       m_uid;                // The target's uid (trigger levels)
         bool          m_forcedScope = false;
         bool          m_frozen = false;
         int           m_single = -1;        // ⌥Tab: the shown row traced alone (-1: the configured traces)
@@ -144,7 +173,7 @@ class Inspector : public Updatable
         QPoint        m_pos;               // Pointer, viewport coordinates
 
         InspectSampler m_sampler;
-        Component* m_scoped = nullptr;     // Part the sampler is set up for
+        QString    m_scoped;               // What the sampler is set up for (uid, segment direction, reference)
         uint64_t   m_lastTime  = 0;        // Simulated time at the last frame
         double     m_frameSpan = 0;        // Simulated ps per frame, smoothed (auto span)
         std::vector<InspectSampler::Sample> m_samples;

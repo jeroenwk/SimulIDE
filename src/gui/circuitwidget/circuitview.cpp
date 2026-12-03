@@ -284,7 +284,7 @@ void CircuitView::mouseMoveEvent( QMouseEvent* event )
 void CircuitView::leaveEvent( QEvent* event )
 {
     QGraphicsView::leaveEvent( event );
-    if( !Inspector::self()->shownOn() ) Inspector::self()->clear();
+    if( !Inspector::self()->shownOn() && !Inspector::self()->shownOnWire() ) Inspector::self()->clear();
 }
 
 // Only a click gives the canvas the keyboard, never the mouse merely passing over it

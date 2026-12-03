@@ -13,6 +13,7 @@
 #include "pin.h"
 
 #include "doubleprop.h"
+#include "boolprop.h"
 
 #define tr(str) simulideTr("Rail",str)
 
@@ -48,7 +49,9 @@ Rail::Rail( QString type, QString id )
 
     addPropGroup( { tr("Main"), {
         new DoubProp<Rail>("Voltage", tr("Voltage"), "V"
-                          , this, &Rail::volt, &Rail::setVolt )
+                          , this, &Rail::volt, &Rail::setVolt ),
+        new BoolProp<Rail>("Reference", tr("Reference only (drives nothing)"), ""
+                          , this, &Rail::reference, &Rail::setReference )
     }, 0} );
 
     setShowProp("Voltage");
@@ -63,12 +66,33 @@ void Rail::setVolt( double v )
     m_rampK = Simulator::RAMP_STEPS;          // a change by hand: the new value at once
     m_out->setOutHighV( m_volt );
     m_out->setOutState( true );
+    updtValLabel();
+    update();
+    Simulator::self()->resumeSim();
+}
+
+void Rail::updtValLabel()   // A reference shows "ref" in place of a voltage it doesn't set
+{
+    if( showProp() != "Voltage" ) return;
+    setValLabelText( m_reference ? "ref" : getPropStr("Voltage") );
+}
+
+void Rail::setReference( bool r )
+{
+    if( r == m_reference ) return;
+    Simulator::self()->pauseSim();
+    m_reference = r;
+    m_rampK = Simulator::RAMP_STEPS;
+    m_out->setPinMode( r ? input : source );   // Input: high impedance, it only reads its wire
+    if( !r ){ m_out->setOutHighV( m_volt ); m_out->setOutState( true ); }
+    updtValLabel();
     update();
     Simulator::self()->resumeSim();
 }
 
 void Rail::stamp()
 {
+    if( m_reference ){ m_out->setPinMode( input ); update(); return; }
     startRamp();
     m_out->setOutHighV( m_volt*rampFactor() );
     m_out->setOutState( true );
@@ -89,6 +113,7 @@ double Rail::rampFactor() { return (double)m_rampK/Simulator::RAMP_STEPS; }
 
 void Rail::runEvent()
 {
+    if( m_reference ) return;
     if( m_rampK >= Simulator::RAMP_STEPS ) return;
     m_rampK++;
     m_out->setOutHighV( m_volt*rampFactor() );
@@ -116,7 +141,9 @@ QPainterPath Rail::shape() const
 void Rail::paint( QPainter* p, const QStyleOptionGraphicsItem* option, QWidget* widget )
 {
     Component::paint( p, option, widget );
-    p->setBrush( QColor( 255, 166, 0 ) );
+    // Reference: a hollow arrow (it reads its wire, drives nothing)
+    if( m_reference ) p->setBrush( Qt::NoBrush );
+    else              p->setBrush( QColor( 255, 166, 0 ) );
     //p->drawRoundedRect( QRectF( -8, -8, 16, 16 ), 2, 2);
     static const QPointF points[4] = {
         QPointF(-1.5,-6.5 ),

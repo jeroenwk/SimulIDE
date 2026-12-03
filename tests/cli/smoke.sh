@@ -646,6 +646,20 @@ check "mini scope on"           'r["ok"]'                                  -- co
 check "...span kept"            '[p for p in r["result"]["properties"] if p["name"]=="inspectSpan"][0]["value"]=="1ms"' -- comp get R2
 check "popup shown (--show)"    'r["ok"] and "5.000 V" in r["result"]["text"]' -- inspect R2 --show
 check "hidden (--hide)"         'r["ok"] and not r["result"]["shown"]'     -- inspect --hide
+# Wires: voltage to ground or to a rail (a reference rail drives nothing), current through it
+check "stop"                    'r["ok"]'                                  -- sim stop
+cli comp add Rail --at 200,-48 --label MID Reference=true >/dev/null
+cli wire add MID.0 R2.lPin >/dev/null 2>&1
+check "reference rail: 'ref'"   'any(l["text"]=="ref" for l in r["result"]["labels"])' -- comp get MID
+check "run 1 ms"                'r["ok"]'                                  -- sim run --for 1ms
+check "...drives nothing"       'abs(abs(r["result"]["voltage"])-5) < 0.001' -- read R2
+WMID=$(jcli wire list | json '[w["uid"] for w in r["result"] if "R1.rPin" in (w["from"], w["to"])][0]')
+check "wire: 5 V to GND, 5 mA"  'r["result"]["ref"]=="GND" and "5.000 V" in r["result"]["text"].split("\n")[1] and "5.000 mA" in r["result"]["text"]' -- inspect "$WMID"
+check "...to MID: 0 V"          'r["result"]["ref"]=="MID" and "V →MID  0 V" in r["result"]["text"]' -- inspect "$WMID" --ref MID
+check "not a rail: refused"     'not r["ok"]'                              -- inspect --ref R1
+check "wire popup (--show)"     'r["ok"]'                                  -- inspect "$WMID" --show --scope
+check "...hidden"               'r["ok"] and not r["result"]["shown"]'     -- inspect --hide
+check "ref back to GND"         'r["result"]["ref"]=="GND"'                -- inspect --ref gnd
 check "stop"                    'r["ok"]'                                  -- sim stop
 
 echo "Quit"

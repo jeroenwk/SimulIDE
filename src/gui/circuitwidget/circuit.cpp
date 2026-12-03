@@ -1527,7 +1527,7 @@ void Circuit::keyPressEvent( QKeyEvent* event )
 
 void Circuit::keyReleaseEvent( QKeyEvent* event )
 {
-    if( event->key() == Qt::Key_Alt ){ updtLockHover( false ); if( !Inspector::self()->shownOn() ) Inspector::self()->clear(); }
+    if( event->key() == Qt::Key_Alt ){ updtLockHover( false ); if( !Inspector::self()->shownOn() && !Inspector::self()->shownOnWire() ) Inspector::self()->clear(); }
     KeyboardController::self()->keyRelease( event );     // Shift up: a selection rectangle ends
     if( !event->isAutoRepeat()
      && !( event->modifiers() & Qt::ControlModifier ) )  // Deliver Key events ( switches )

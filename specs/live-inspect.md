@@ -1,7 +1,8 @@
-# Live inspection (⌥ over a part)
+# Live inspection (⌥ over a part or a wire)
 
 Status: phase 1, the mini scope, trigger level, single-trace cycling and speed keys implemented
-(2026-12-03), merged into main (2ec0d13).
+(2026-12-03), merged into main (2ec0d13). Wires with a voltage reference (ground or a rail) and
+reference rails implemented on `feature/wire-inspect` (2026-12-03).
 
 ## Behaviour
 
@@ -24,6 +25,32 @@ Status: phase 1, the mini scope, trigger level, single-trace cycling and speed k
 - Values from `Pin::getVoltage()` / `Pin::getCurrent()` (the model's true terminal current when it
   publishes one, otherwise rebuilt from the stamps), so they match `probe` and `read`.
 - Later: temperature, state, power, ratings — added to `Inspector::rows()`.
+
+## Wires
+
+- Over a wire (any segment, not a bus) the popup is titled *Wire* and shows two rows:
+  - `V →GND` (or `V →VCC`): the wire's voltage relative to the **voltage reference**, ground or a rail,
+    named by its label (its uid when it has none). **⌥Tab / ⌥⇧Tab** steps the reference through
+    ground, then each rail of the circuit sorted by label, and back to ground. The reference is kept
+    for the session, for every wire (not per wire); a deleted rail falls back to ground.
+  - `I →` or `I ↓`: the current through the wire, positive to the right on a horizontal segment and
+    down on a vertical one (the segment under the pointer). It is the current the current-flow dots
+    show (`CurrentFlow::weights`: the same split of each net into wires, as a weighted sum of the
+    net's pin currents, so the mini scope samples it every step). A wire that closes a loop of wires
+    shows 0, as the dots do.
+- No Inspect tab: the mini scope (both traces) with **⌥⇧**, as for parts. Moving to a segment with
+  another direction or to another wire starts the scope over.
+- Parts are not affected: their voltages are already between their own pins.
+
+## Reference rails
+
+A rail can be a **reference** (property *Reference only (drives nothing)*, `Reference=true`): it
+drives nothing and only names the voltage of the wire it is hooked to, so wires can be read
+relative to any node (⌥Tab), not only to the fixed supplies. Its pin is a high-impedance input
+(1 GΩ to ground, as other inputs), its arrow is hollow and its value label reads `ref`.
+
+Hooking a normal rail to a wire is **not** the same: a rail is a voltage source, it would force
+the wire to its voltage (a 0 V rail ties the wire to ground) and fight whatever drives it.
 
 ## Mini scope
 
@@ -70,7 +97,7 @@ simulation's play / pause (`Inspector::keyPress`):
 | Space | freeze / resume the mini scope (❚❚ paused in its corner); the rows keep updating, the simulation keeps running. A new part or the popup closing resumes |
 | ⌥↑ / ⌥↓ | trigger level ±2 % of the trace's range (⌥⇧: 10 %) |
 | ⌥⌫ / ⌥⌦ | trigger level back to automatic |
-| ⌥Tab / ⌥⇧Tab | one shown value at a time in the scope (all rows the Inspect tab shows, `n/N` in the top left corner); after the last, back to the configured traces |
+| ⌥Tab / ⌥⇧Tab | over a part: one shown value at a time in the scope (all rows the Inspect tab shows, `n/N` in the top left corner); after the last, back to the configured traces. Over a wire: the next / previous voltage reference (ground, then the rails) |
 | ⌥→ / ⌥← | simulation speed, the next preset up / down (as → / ← while running, specs/sim-control.md §3.2) |
 
 ## Look
@@ -107,5 +134,7 @@ override cursor, popup = painted `QWidget` child of the view's viewport, transpa
 mouse; `InspectKeyFilter` on the application);
 `Component::addInspectProps()`; hooks in `CircuitView::mouseMoveEvent` / `leaveEvent`,
 `Circuit::keyPress/ReleaseEvent` (Alt), `CircuitWidget::powerCircOn/Off`, `Simulator::setInspectWatch`.
-CLI `inspect <comp> [--show [--scope]]`, `inspect --hide` (the popup on a part without ⌥, for captures and
-shared sessions), setting `inspectOpacity`.
+CLI `inspect <comp|wire> [--ref gnd|<rail>] [--show [--scope]]`, `inspect --hide` (the popup on a part
+or a wire without ⌥, for captures and shared sessions), `inspect --ref gnd|<rail>` (the reference of
+wires), setting `inspectOpacity`. Wires: `Inspector::wireChannels` (`InspectChannel::w`, the pin
+weights from `CurrentFlow::weights`); reference rails: `Rail::setReference`.
