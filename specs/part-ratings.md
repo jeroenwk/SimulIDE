@@ -1,6 +1,6 @@
 # Spec: part ratings and fault limits (BJT, triac, transformer)
 
-Status: **step 0 done** (committed 7e75a8f), **step 1 done** (committed 5a264ff), step 2 deferred, **step 3 done** (committed 3b21630), **step 4 done** (2026-12-03, not committed), step 5 to do, branch `feature/part-ratings`. Asked by the user on
+Status: **step 0 done** (committed 7e75a8f), **step 1 done** (committed 5a264ff), step 2 deferred, **step 3 done** (committed 3b21630), **step 4 done** (committed 8bb9e2e), **step 5 done** (2026-12-03: the station's circuit and docs, in the solder_station repo, not committed), branch `feature/part-ratings`. Asked by the user on
 2026-12-03 for the solder_station repair, where a simulation of R3's burn-out (the 0.33 Ω shunt)
 met five model limits (electronics `TODO.html`, tasks `bjt-breakdown`, `bjt-breakdown-slow`,
 `triac-gate`, `trafo-winding-res`, `triac-trigger-names`). Design decisions taken by the user the
@@ -299,3 +299,27 @@ Benchmark (`specs/part-ratings/trafo_bench.txt`, best of 3, two rounds): the sta
 3.23 / 3.22 s, but it does other work: 602 512 factorizations against 367 187 (its currents and
 so its switching change); the time per factorization is the same. The resistance itself costs
 nothing per step.
+
+### Step 5 (2026-12-03) [SIMULATED]: the soldering station on the new parts
+
+`solder_station/sim/zd919_controller.sim1`: T = Secondary 12.2,14.8 (its voltages without load at
+230 V), PrimaryRes 66, SecondaryRes 0.3,0.4, BaseInd 0.5 mH (about 30 mA without load
+[INFERRED]: at 10 µH the 66 Ω primary dropped 92 V on its magnetising current); T1 = S9013H,
+Ratings on, BVceo / BVebo cleared; TR1 = Gate Junction, Ratings on; the stand-in GJ removed and
+its wire put back. Layout check 0 errors (49 warnings, as before); fidelity: connections,
+references and polarity OK (the ZW value and two mirrored parts flagged as before the edit).
+
+- **TODO checks.** `trafo-winding-res`: RH 0.1 Ω draws **12.31 A rms** (expected about 13 A);
+  12 Ω 1.88 A, 3 Ω 5.28 A (SPEC §4.1's arithmetic: 1.9 A, 5.5 A). `triac-gate` / `bjt-breakdown`:
+  at R3's burn-out T1 carries **17.8 A** emitter to collector (PEAK; the stand-ins gave 9.7 A at
+  2 Ω on the ideal transformer); with the old resistor gate 5.0 A, without breakdown 0.17 A.
+- **New finding.** With the measured windings a shorted heater pulls VCC down to 2.6 V: the 555
+  never fires and the heater is never cut (the ideal transformer kept VCC at 8.7 V and cut part
+  of the time). R3 burns open after 9.65 s (1.2 s before).
+- **Faults.** Stuck cold: R3 at 3.1 × its rating, HOT but under the burn-open threshold of 4 ×.
+  T1 with B-C shorted and B-E sound: the gate node clamped at 0.69 V, the junction gate below its
+  trigger current, the heater never on (did not converge with the stand-in gate).
+- Scripts: `zd919_burnout.py` variants saved / plain-gate (`Gate=Resistor`) / no-breakdown
+  (T1 Ratings off) / ideal-trafo (no winding resistance); `zd919_scenarios.py` with the gate node
+  on TR1.gPin and 15 s for the short to burn R3. Results in the station's SPEC §3.3, §3.4, §4.1,
+  §4.3, §4.4 and `sim/zd919_controller.md`.
