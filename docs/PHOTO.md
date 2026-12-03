@@ -78,3 +78,10 @@ What the model leaves out:
 
 Books: Scherz Figs. 5.18–5.29 (photovoltaic and photoconductive photodiode, phototransistor
 switches, light-activated relay, receiver) and 8.41 (light-sensor amplifiers).
+
+## Phototransistor ratings check
+
+`Ratings` (off by default) gives the phototransistor states, as the BJT's (OFF / ACTIVE / SAT /
+BREAKDOWN, from its inner base), and checks `VCEO`, `ICmax`, `Ptot` (BPW85: 70 V, 50 mA, 100 mW,
+recalled): PEAK above 2 × ICmax, OVER (100 ms averages), OVERVOLT. Only while it is on does the part
+get callbacks on its nodes. `specs/saturation-and-fet-ratings.md` § 6.

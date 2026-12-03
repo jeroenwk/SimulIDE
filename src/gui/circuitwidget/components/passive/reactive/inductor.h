@@ -28,6 +28,20 @@ class Inductor : public Reactive, public GaugeOwner
 
         virtual void setCurrentValue( double c ) override;
         virtual void updateStep() override;
+        virtual void initialize() override;
+        virtual void stamp() override;
+
+        virtual QString toString() override;   // Saturation at its defaults is left out
+
+        // Saturation (specs/saturation-and-fet-ratings.md § 2): Isat 0 = none
+        double isat() { return m_isat; }
+        void setIsat( double a );
+        double satDrop() { return m_satDrop*100; }     // % fall of L at Isat
+        void setSatDrop( double p );
+        double satFloor() { return m_satFloor*100; }   // % of L left deep in saturation
+        void setSatFloor( double p );
+        double lAt( double i );                         // Incremental inductance at this current (H)
+        double lNow() { return lAt( indCurr() ); }
 
         Pin* getPin( int n ) { return m_pin[n]; }
 
@@ -61,8 +75,16 @@ class Inductor : public Reactive, public GaugeOwner
         virtual void paint( QPainter* p, const QStyleOptionGraphicsItem* o, QWidget* w ) override;
 
     protected:
-        virtual double updtRes()  override { return m_inductance/m_tStep; }
-        virtual double updtCurr() override { return m_curSource - m_volt*m_admit; }
+        virtual double updtRes()  override { return ( m_isat > 0 ? m_lStamped : m_inductance )/m_tStep; }
+        virtual double updtCurr() override;
+
+        void satParams();         // m_i1 from Isat, SatDrop, SatFloor
+        double m_isat = 0;        // A, 0 = no saturation
+        double m_satDrop = 0.2;   // [INFERRED] between the makers' 10 and 30 %
+        double m_satFloor = 0.1;  // [INFERRED] a gapped ferrite core keeps a few to some tens of %
+        double m_i1 = 0;          // Knee current of L(i)
+        double m_lStamped = 0;    // Inductance in the stamped admittance (H)
+        int    m_satReg = -1;     // -1 none reported, 0 LINEAR, 1 SATURATED
 
         double m_inductance;
         double m_shownCurr = 0;       // Current at the last frame (coil colour)

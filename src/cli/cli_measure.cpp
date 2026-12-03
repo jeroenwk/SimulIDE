@@ -41,6 +41,7 @@
 #include "resistor.h"
 #include "bjt.h"
 #include "triac.h"
+#include "unijunction.h"
 #include "mosfet.h"
 #include "jfet.h"
 #include "currreg.h"
@@ -146,6 +147,10 @@ QJsonObject readComp( Component* comp )
         o["iref_source"] = ChargeView::refSourceStr( ind->ownCurrentRef() ? (int)ChargeView::refPart
                                                                           : cv->irefSource() );
         if( ind->maxCurrent() > 0 ) o["rating"] = num( ind->maxCurrent() );
+        if( ind->isat() > 0 ){                     // specs/saturation-and-fet-ratings.md § 2
+            o["isat"]  = num( ind->isat() );
+            o["l_now"] = num( ind->lNow() );       // Incremental inductance at the present current
+        }
         QStringList flags = ind->currentFlags();
         if( !flags.isEmpty() ) o["flag"] = flags.join(",");
     }
@@ -257,6 +262,15 @@ QJsonObject readComp( Component* comp )
             o["vce_max"] = num( q->vceMax() );     // Highest VCE since the start, vs VCEO
         }
     }
+    else if( Unijunction* u = dynamic_cast<Unijunction*>( comp ) )   // specs/saturation-and-fet-ratings.md § 7
+    {
+        o["i_main"] = num( u->mainCurrent() );        // Into the emitter (UJT) / anode (PUT)
+        if( u->ratings() ){
+            o["ratings"] = true;
+            o["i_avg"] = num( u->iAvg() );
+            o["p_avg"] = num( u->pAvg() );
+        }
+    }
     else if( Triac* tr = dynamic_cast<Triac*>( comp ) )   // specs/part-ratings.md § 5
     {
         o["gate"]   = tr->gateStr();
@@ -264,18 +278,31 @@ QJsonObject readComp( Component* comp )
         o["i_gate"] = num( tr->gateCurrent() );   // Into the gate pin
         if( tr->ratings() ){ o["ratings"] = true; o["it_rms"] = num( tr->itRmsNow() ); }
     }
-    else if( dynamic_cast<Mosfet*>( comp ) )      // Drain current and the region
+    else if( Mosfet* m = dynamic_cast<Mosfet*>( comp ) )   // Drain current and the region
     {
         std::vector<Pin*> pins = comp->getPins();   // drain, source, gate
         if( pins[0]->isConnected() && pins[1]->isConnected() ){
             o["vgs"] = num( pins[2]->isConnected() ? pins[2]->getVoltage()-pins[1]->getVoltage() : 0 );
             o["vds"] = num( pins[0]->getVoltage()-pins[1]->getVoltage() );
-            if( pins[0]->hasTrueCurrent() ) o["i_drain"] = num( pins[0]->trueCurrent() );
+            if( pins[0]->hasTrueCurrent() ) o["i_drain"] = num( pins[0]->trueCurrent() );   // The channel's
             else                            o["i_drain"] = num( pins[0]->getCurrent() );
         }
+        if( m->ratings() ){                        // specs/saturation-and-fet-ratings.md § 4
+            o["ratings"] = true;
+            o["i_body"]  = num( m->bodyCurrent() ); // Body diode, source -> drain (N channel)
+            o["id_avg"]  = num( m->idAvg() );       // |ID| low-passed (100 ms), vs ID
+            o["p_avg"]   = num( m->pAvg() );        // Power low-passed (100 ms), vs Ptot
+            o["vds_max"] = num( m->vdsMax() );      // Highest VDS since the start, vs VDS
+        }
     }
-    else if( dynamic_cast<Jfet*>( comp ) )        // Drain and gate current and the region
+    else if( Jfet* j = dynamic_cast<Jfet*>( comp ) )   // Drain and gate current and the region
     {
+        if( j->ratings() ){                        // specs/saturation-and-fet-ratings.md § 5
+            o["ratings"] = true;
+            o["ig_avg"]  = num( j->igAvg() );       // Forward gate current low-passed (100 ms), vs IG
+            o["p_avg"]   = num( j->pAvg() );
+            o["vds_max"] = num( j->vdsMax() );
+        }
         std::vector<Pin*> pins = comp->getPins();   // drain, source, gate
         if( pins[0]->isConnected() && pins[1]->isConnected() ){
             o["vgs"] = num( pins[2]->isConnected() ? pins[2]->getVoltage()-pins[1]->getVoltage() : 0 );
@@ -289,7 +316,15 @@ QJsonObject readComp( Component* comp )
         o["lux"]     = num( ps->lux() );   // the light pin's with Light_Pin on, not the hidden dial (#772)
         o["i_photo"] = num( ps->photoCurrent() );
         if( Photodiode* pd = dynamic_cast<Photodiode*>( comp ) ) o["current"] = num( pd->diodeCurrent() );
-        else if( Phototransistor* pt = dynamic_cast<Phototransistor*>( comp ) ) o["i_collector"] = num( pt->collectorCurrent() );
+        else if( Phototransistor* pt = dynamic_cast<Phototransistor*>( comp ) ){
+            o["i_collector"] = num( pt->collectorCurrent() );
+            if( pt->ratings() ){                   // specs/saturation-and-fet-ratings.md § 6
+                o["ratings"] = true;
+                o["ic_avg"]  = num( pt->icAvg() );
+                o["p_avg"]   = num( pt->pAvg() );
+                o["vce_max"] = num( pt->vceMax() );
+            }
+        }
     }
     else if( OptoBase* op = dynamic_cast<OptoBase*>( comp ) )   // LED current and the output side
     {

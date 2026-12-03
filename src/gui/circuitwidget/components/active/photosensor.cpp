@@ -44,11 +44,11 @@ QHash<QString, photodiodeData_t> Photodiode::m_models = {
 };
 static const double s_vt = 0.025865;   // eDiode's thermal voltage
 QHash<QString, phototranData_t> Phototransistor::m_models = {
-    //               sens (base) gain  IS      BVceo  Cje      Cjc
-    { "BPW85A",    { 4.2e-9,  500,  1e-13,  70,  60e-12,  6e-12 } },
-    { "BPW85B",    { 7.3e-9,  500,  1e-13,  70,  60e-12,  6e-12 } },
-    { "BPW85C",    { 14.6e-9, 500,  1e-13,  70,  60e-12,  6e-12 } },
-    { "Custom",    { 7.3e-9,  500,  1e-13,  70,  60e-12,  6e-12 } },
+    //               sens (base) gain  IS      BVceo  Cje      Cjc     VCEO, IC, Ptot [DOC: Vishay BPW85 sheet, recalled 2026-12-03]
+    { "BPW85A",    { 4.2e-9,  500,  1e-13,  70,  60e-12,  6e-12, 70, 0.05, 0.1 } },
+    { "BPW85B",    { 7.3e-9,  500,  1e-13,  70,  60e-12,  6e-12, 70, 0.05, 0.1 } },
+    { "BPW85C",    { 14.6e-9, 500,  1e-13,  70,  60e-12,  6e-12, 70, 0.05, 0.1 } },
+    { "Custom",    { 7.3e-9,  500,  1e-13,  70,  60e-12,  6e-12, 70, 0.05, 0.1 } },
 };
 
 static QString modelList( QStringList l )
@@ -524,6 +524,16 @@ Phototransistor::Phototransistor( QString type, QString id )
         new DoubProp<Phototransistor>("BVceo", tr("C-E Breakdown Voltage (0 = none)"), "V"
                                      , this, &Phototransistor::bvceo, &Phototransistor::setBvceo ),
     },0} );
+    addPropGroup( { tr("Ratings"), {
+        new BoolProp<Phototransistor>("Ratings", tr("Ratings check (states, OVER / PEAK / OVERVOLT)"), ""
+                                     , this, &Phototransistor::ratings, &Phototransistor::setRatings ),
+        new DoubProp<Phototransistor>("VCEO", tr("Collector-Emitter Voltage (VCEO)"), "V"
+                                     , this, &Phototransistor::vceoR, &Phototransistor::setVceoR ),
+        new DoubProp<Phototransistor>("ICmax", tr("Collector Current (IC)"), "A"
+                                     , this, &Phototransistor::icMax, &Phototransistor::setIcMax ),
+        new DoubProp<Phototransistor>("Ptot", tr("Total Power (Ptot)"), "W"
+                                     , this, &Phototransistor::ptot, &Phototransistor::setPtot ),
+    },0} );
     addPropGroup( { tr("Capacitance"), {
         new DoubProp<Phototransistor>("Cje", tr("B-E Capacitance at 0 V"), "pF"
                                      , this, &Phototransistor::cje, &Phototransistor::setCje ),
@@ -552,6 +562,10 @@ void Phototransistor::initialize()
     m_baseNode = nullptr;                       // Internal base when the base pin is off or open
     if( !m_basePin || !m_pin[2]->getEnode() ) m_baseNode = new eNode( m_elmId+"-base");
     applyData();
+    m_region = m_base = regNone;
+    m_rat.reset();
+    m_vceMax = m_vceNow = 0;
+    if( m_stateLog ) clearStates();
 }
 
 void Phototransistor::setNodes()
@@ -567,6 +581,116 @@ void Phototransistor::stamp()
 {
     applyData();
     PhotoSensor::stamp();
+    if( m_ratings ){              // Only then: a callback on the transistor's nodes (states, check)
+        for( Pin* p : { m_pin[0], m_pin[1] } ) if( p->getEnode() ) p->getEnode()->voltChangedCallback( this );
+        if( eNode* nB = m_ePin[P_B]->getEnode() ) nB->voltChangedCallback( this );
+    }
+}
+
+void Phototransistor::voltChanged()
+{
+    PhotoSensor::voltChanged();   // The light pin (returns at once when it did not move)
+    if( m_ratings ) Simulator::self()->addToSettled( this );
+}
+
+void Phototransistor::updateStep()
+{
+    PhotoSensor::updateStep();
+    if( m_ratings && m_base != regNone ){   // A quiet circuit: the averages still move (as the BJT)
+        uint64_t t = Simulator::self()->circTime();
+        setRegion( t, m_rat.iAvgAt( t ), m_rat.pAvgAt( t ) );
+    }
+}
+
+void Phototransistor::setRatings( bool on )
+{
+    if( on == m_ratings ) return;
+    if( Simulator::self()->isRunning() ) CircuitWidget::self()->powerCircOff();   // The callbacks
+    m_ratings = on;
+    if( on ) enableStates( true );
+}
+
+double Phototransistor::icAvg() { return m_rat.iAvgAt( Simulator::self()->circTime() ); }
+double Phototransistor::pAvg()  { return m_rat.pAvgAt( Simulator::self()->circTime() ); }
+
+// As the BJT's region (bjt.cpp), from the inner base; then the Ratings check
+void Phototransistor::stepSettled()
+{
+    if( !m_pin[0]->getEnode() || !m_pin[1]->getEnode() ) return;
+    double vC = m_pin[0]->getVoltage(), vE = m_pin[1]->getVoltage();
+    double vB = m_ePin[P_B]->getVoltage();
+    double vbe = vB-vE, vce = vC-vE;
+
+    region_t r = m_base;
+    double ibd = m_bjt->breakdownCurrent();
+    if( ibd > 1e-5 || ( r == regBreak && ibd > 1e-6 ) ) r = regBreak;
+    else if( r == regBreak ) r = regNone;
+    if( r == regBreak ) ;
+    else if( r == regNone ) r = ( vbe < 0.475 ) ? regOff : ( vce < 0.25 ) ? regSat : regActive;
+    else if( r == regOff ){ if( vbe > 0.5 ) r = ( vce < 0.2 ) ? regSat : regActive; }
+    else if( vbe < 0.45 ) r = regOff;
+    else if( r == regActive ){ if( vce < 0.2 ) r = regSat; }
+    else if( vce > 0.3 ) r = regActive;
+    m_base = r;
+
+    uint64_t t = Simulator::self()->circTime();
+    auto I = []( Pin* p ){ double i = p->hasTrueCurrent() ? p->trueCurrent() : 0; return std::isnan( i ) ? 0 : i; };
+    double iC = collectorCurrent(), iE = I( m_pin[1] );
+    double iB = ( m_basePin && m_pin[2]->getEnode() ) ? -( iC+iE ) : 0;   // KCL: what the pins leave
+    double vBp = ( m_basePin && m_pin[2]->getEnode() ) ? m_pin[2]->getVoltage() : 0;
+    m_rat.sample( t, qFabs( iC ), qMax( 0.0, vC*iC + vE*iE + vBp*iB ) );
+    m_vceNow = vce;
+    if( vce > m_vceMax ) m_vceMax = vce;
+    setRegion( t, m_rat.iAvg, m_rat.pAvg );
+}
+
+// PEAK > OVER > BREAKDOWN > OVERVOLT > the region
+void Phototransistor::setRegion( uint64_t t, double icAvg, double pAvg )
+{
+    region_t r = m_base;
+    bool peaked = m_rat.peak( t, 2*m_data.icmax );       // [INFERRED] ICM = 2 x IC, as the BJT
+    bool was = ( m_region == regOver );
+    bool over = PartRatings::over( icAvg, m_data.icmax, was ) || PartRatings::over( pAvg, m_data.ptot, was );
+    double fv = ( m_region == regOverV ) ? 0.98 : 1;
+    bool overV = m_data.vceo > 0 && m_vceNow > fv*m_data.vceo;
+    if     ( peaked ) r = regPeak;
+    else if( over   ) r = regOver;
+    else if( r == regBreak ) ;
+    else if( overV  ) r = regOverV;
+
+    if( r == m_region ) return;
+    m_region = r;
+    if     ( r == regOff    ) reportState("OFF",    stOff );
+    else if( r == regActive ) reportState("ACTIVE", stOn );
+    else if( r == regSat    ) reportState("SAT",    stWait );
+    else if( r == regBreak  ) reportState("BREAKDOWN", stFault );
+    else if( r == regOverV  ) reportState("OVERVOLT",  stFault );
+    else if( r == regOver   ) reportState("OVER",      stFault );
+    else                      reportState("PEAK",      stFault );
+}
+
+// Ratings at the model's values and the check off are not saved: older circuits save byte-identical
+QString Phototransistor::toString()
+{
+    phototranData_t d = m_models.value( m_model == "Custom" ? "BPW85B" : m_model, m_data );   // Custom keeps the last model's
+    QString item = "\n<item ";
+    for( propGroup pg : m_propGroups )
+    {
+        if( pg.name == "Board" && !Circuit::self()->getBoard() ) continue;   // As CompBase::toString
+        for( ComProperty* prop : pg.propList )
+        {
+            QString n = prop->name();
+            if( ( n == "Ratings" && !m_ratings )
+             || ( n == "VCEO"  && m_data.vceo  == d.vceo )
+             || ( n == "ICmax" && m_data.icmax == d.icmax )
+             || ( n == "Ptot"  && m_data.ptot  == d.ptot ) ) continue;
+            QString val = prop->toString();
+            if( val.isEmpty() ) continue;
+            item += n+"=\""+val+"\" ";
+        }
+    }
+    item += "/>\n";
+    return item;
 }
 
 void Phototransistor::applyData()
@@ -654,4 +778,10 @@ void Phototransistor::simState( StateIO& s )
 {
     PhotoSensor::simState( s );
     s.io( m_basePin );
+    if( m_ratings ){      // Only then: keyframes of circuits without the check are unchanged
+        s.io( m_region ); s.io( m_base );
+        s.io( m_rat.iNow ); s.io( m_rat.pNow ); s.io( m_rat.iAvg ); s.io( m_rat.pAvg );
+        s.io( m_rat.lastT ); s.io( m_rat.peakT ); s.io( m_rat.peaked );
+        s.io( m_vceMax ); s.io( m_vceNow );
+    }
 }

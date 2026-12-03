@@ -108,6 +108,7 @@ class eBJT : public eElement
         void setPtot( double p ) { m_ptot = p > 0 ? p : 0; }
         // The model's ratings (Custom: 0): a property at this value is not saved
         double modelRating( int i );
+        double breakdownCurrent() { return qMax( qAbs( m_bdCurr ), qAbs( m_ebCurr ) ); }   // C-E or E-B avalanche (A)
 
     protected:
         double limitStep( double vnew, double vold );

@@ -4,12 +4,15 @@
  ***( see copyright.txt file at root folder )*******************************/
 
 #include <QPainter>
+#include <QDebug>
 #include <math.h>
 
 #include "inductor.h"
 #include "itemlibrary.h"
 #include "chargeview.h"
 #include "pin.h"
+#include "circuit.h"
+#include "statelog.h"
 
 #include "doubleprop.h"
 
@@ -65,6 +68,15 @@ Inductor::Inductor( QString type, QString id )
                               ,this, &Inductor::reaStep , &Inductor::setReaStep, 0 )
     },0 } );
 
+    addPropGroup( { tr("Saturation"), {
+        new DoubProp<Inductor>("Isat", tr("Saturation Current (0 = none)"), "A"
+                              , this, &Inductor::isat, &Inductor::setIsat ),
+        new DoubProp<Inductor>("SatDrop", tr("Inductance Drop at Isat"), "%"
+                              , this, &Inductor::satDrop, &Inductor::setSatDrop ),
+        new DoubProp<Inductor>("SatFloor", tr("Inductance Left in Saturation"), "%"
+                              , this, &Inductor::satFloor, &Inductor::setSatFloor ),
+    },0 } );
+
     m_currentScale = 0;
     m_maxCurrent   = 0;
 
@@ -79,7 +91,109 @@ Inductor::~Inductor(){}
 void Inductor::setCurrentValue( double c )
 {
     m_inductance = c;
+    m_lStamped = c;           // Saturation: re-evaluated at the next reactive step
     m_changed = true;
+}
+
+// ---- Saturation (specs/saturation-and-fet-ratings.md § 2) ------------------------------------
+//   L(i) = L0 ( f + (1-f)/(1 + (|i|/I1)^4) ),  L(Isat) = L0 (1-d)
+void Inductor::setIsat( double a )
+{
+    m_isat = ( a > 0 ) ? a : 0;
+    if( m_isat > 0 ) enableStates( true );   // Only then: a part without it reports nothing
+    satParams();
+    m_changed = true;
+}
+
+void Inductor::setSatDrop( double p )
+{
+    m_satDrop = p/100;
+    satParams();
+}
+
+void Inductor::setSatFloor( double p )
+{
+    m_satFloor = p/100;
+    satParams();
+}
+
+void Inductor::satParams()
+{
+    if( m_satFloor < 0 ) m_satFloor = 0;
+    if( m_satFloor > 0.9 ) m_satFloor = 0.9;
+    double dMax = 0.999*( 1-m_satFloor );
+    if( m_satDrop <= 0 || m_satDrop >= dMax ){
+        double d = ( m_satDrop <= 0 ) ? 0.001 : dMax;
+        qWarning() << "[Inductor]" << m_elmId << "SatDrop" << m_satDrop*100 << "% out of range: set to" << d*100;
+        m_satDrop = d;
+    }
+    double x = ( 1-m_satFloor )/( 1-m_satDrop-m_satFloor ) - 1;
+    m_i1 = ( m_isat > 0 ) ? m_isat/pow( x, 0.25 ) : 0;
+}
+
+double Inductor::lAt( double i )
+{
+    if( m_isat <= 0 ) return m_inductance;
+    double r = qAbs( i )/m_i1;
+    r *= r;
+    return m_inductance*( m_satFloor + ( 1-m_satFloor )/( 1+r*r ) );
+}
+
+double Inductor::updtCurr()
+{
+    double cur = m_curSource - m_volt*m_admit;   // Backward Euler: holds the coil's current
+    if( m_isat <= 0 ) return cur;
+
+    double i = qAbs( cur );
+    double l = lAt( i );                          // Lagged one reactive step
+    if( qAbs( l-m_lStamped ) > 0.01*m_lStamped ){ // Re-stamp only on a 1 % change
+        m_lStamped = l;
+        eResistor::setRes( l/m_tStep );
+    }
+    int reg = m_satReg;
+    if     ( i > m_isat )      reg = 1;
+    else if( i < 0.95*m_isat ) reg = 0;           // Hysteresis
+    else if( reg < 0 )         reg = 0;
+    if( reg != m_satReg ){
+        m_satReg = reg;
+        if( reg ) reportState("SATURATED", stWait );
+        else      reportState("LINEAR",    stOn );
+    }
+    return cur;
+}
+
+void Inductor::initialize()
+{
+    Reactive::initialize();
+    m_satReg = -1;
+    if( m_stateLog ) clearStates();
+}
+
+void Inductor::stamp()
+{
+    m_lStamped = lAt( m_InitCurr );
+    Reactive::stamp();
+}
+
+QString Inductor::toString()
+{
+    QString item = "\n<item ";
+    for( propGroup pg : m_propGroups )
+    {
+        if( pg.name == "Board" && !Circuit::self()->getBoard() ) continue;   // As CompBase::toString
+        for( ComProperty* prop : pg.propList )
+        {
+            QString n = prop->name();
+            if( ( n == "Isat"     && m_isat == 0 )
+             || ( n == "SatDrop"  && qAbs( m_satDrop-0.2 ) < 1e-9 )
+             || ( n == "SatFloor" && qAbs( m_satFloor-0.1 ) < 1e-9 ) ) continue;
+            QString val = prop->toString();
+            if( val.isEmpty() ) continue;
+            item += n+"=\""+val+"\" ";
+        }
+    }
+    item += "/>\n";
+    return item;
 }
 
 void Inductor::setCurrentScale( double a )
@@ -187,4 +301,8 @@ void Inductor::simState( StateIO& s )
     // Not saved: m_shownCurr, m_shownRef (the coil colour of the last GUI frame)
     s.io( m_currentScale );
     s.io( m_maxCurrent );
+    if( m_isat > 0 ){     // Only then: keyframes of coils without saturation are unchanged
+        s.io( m_lStamped );
+        s.io( m_satReg );
+    }
 }

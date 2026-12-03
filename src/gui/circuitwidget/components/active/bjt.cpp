@@ -115,9 +115,8 @@ void BJT::initialize()
 {
     eBJT::initialize();
     m_region = m_base = regNone;
-    m_icNow = m_pNow = m_icAvg = m_pAvg = m_vceMax = m_vceNow = m_vebNow = 0;
-    m_lastT = m_peakT = 0;
-    m_peaked = false;
+    m_rat.reset();
+    m_vceMax = m_vceNow = m_vebNow = 0;
     clearStates();
 }
 
@@ -126,7 +125,7 @@ void BJT::updateStep()
     if( Circuit::self()->animate() ) update();
     if( m_ratings && m_base != regNone ){   // A quiet circuit: the averages still move (as the diode)
         uint64_t t = Simulator::self()->circTime();
-        setRegion( t, avgAt( m_icNow, m_icAvg, t ), avgAt( m_pNow, m_pAvg, t ) );
+        setRegion( t, m_rat.iAvgAt( t ), m_rat.pAvgAt( t ) );
     }
     if( m_changed ) eBJT::voltChanged(); // m_changed cleared at eBJT::voltChanged
 }
@@ -144,47 +143,22 @@ void BJT::setRatingsProp( bool on )
     m_region = regNone;   // Re-reported at the next step
 }
 
-// ---- Ratings check (specs/part-ratings.md § 3) ------------------------------------------------
-// |IC| and the power are compared through a first-order low-pass of 100 ms, as the diode's
-// IF(AV) (diode.cpp): steps are far shorter, so no exp() per step
-#define RAT_TAU  100e9   // ps
-#define PEAK_HOLD 100e9  // ps: PEAK shown this long after the last current above 2 x ICmax
-
-inline void BJT::average( uint64_t t )
-{
-    if( t <= m_lastT ) return;
-    double x = (double)(t - m_lastT)*( 1/RAT_TAU );
-    double k = ( x < 0.01 ) ? x : 1-std::exp( -x );
-    m_icAvg += ( m_icNow - m_icAvg )*k;
-    m_pAvg  += ( m_pNow  - m_pAvg  )*k;
-    m_lastT = t;
-}
-
-double BJT::avgAt( double now, double avg, uint64_t t )
-{
-    if( t <= m_lastT ) return avg;
-    double x = (double)(t - m_lastT)*( 1/RAT_TAU );
-    double k = ( x < 0.01 ) ? x : 1-std::exp( -x );
-    return avg + ( now - avg )*k;
-}
-
-double BJT::icAvg() { return avgAt( m_icNow, m_icAvg, Simulator::self()->circTime() ); }
-double BJT::pAvg()  { return avgAt( m_pNow,  m_pAvg,  Simulator::self()->circTime() ); }
+// ---- Ratings check (specs/part-ratings.md § 3; arithmetic in partratings.h) ------------------
+double BJT::icAvg() { return m_rat.iAvgAt( Simulator::self()->circTime() ); }
+double BJT::pAvg()  { return m_rat.pAvgAt( Simulator::self()->circTime() ); }
 
 // The state: PEAK > OVER > BREAKDOWN > OVERVOLT > the region from the voltages
 void BJT::setRegion( uint64_t t, double icAvg, double pAvg )
 {
     region_t r = m_base;
     if( m_ratings ){
-        if( m_icMax > 0 && m_icNow > 2*m_icMax ){ m_peaked = true; m_peakT = t; }   // [INFERRED] ICM = 2 x IC
-        else if( m_peaked && t - m_peakT > PEAK_HOLD ) m_peaked = false;
-
-        double f = ( m_region == regOver ) ? 0.95 : 1;   // Hysteresis
-        bool over = ( m_icMax > 0 && icAvg > f*m_icMax ) || ( m_ptot > 0 && pAvg > f*m_ptot );
+        bool peaked = m_rat.peak( t, 2*m_icMax );           // [INFERRED] ICM = 2 x IC
+        bool was = ( m_region == regOver );
+        bool over = PartRatings::over( icAvg, m_icMax, was ) || PartRatings::over( pAvg, m_ptot, was );
         double fv = ( m_region == regOverV ) ? 0.98 : 1;
         bool overV = ( m_vceoR > 0 && m_vceNow > fv*m_vceoR ) || ( m_veboR > 0 && m_vebNow > fv*m_veboR );
 
-        if     ( m_peaked ) r = regPeak;
+        if     ( peaked   ) r = regPeak;
         else if( over     ) r = regOver;
         else if( r == regBreak ) ;
         else if( overV    ) r = regOverV;
@@ -229,16 +203,13 @@ void BJT::stepSettled()
 
     uint64_t t = Simulator::self()->circTime();
     if( m_ratings ){
-        average( t );                              // What was held since the last step
         double iC = COLLECTOR_I(), iB = BASE_I(), iE = EMITTER_I();
-        m_icNow = qFabs( iC );
-        m_pNow  = qMax( 0.0, vC*iC + vB*iB + vE*iE );   // Power into the part (true currents)
+        m_rat.sample( t, qFabs( iC ), qMax( 0.0, vC*iC + vB*iB + vE*iE ) );   // Power into the part (true currents)
         m_vceNow = vce;
         m_vebNow = -vbe;
         if( vce > m_vceMax ) m_vceMax = vce;
-        if( m_icNow > 2*m_icMax && m_icMax > 0 ) m_peakT = t;
     }
-    setRegion( t, m_icAvg, m_pAvg );
+    setRegion( t, m_rat.iAvg, m_rat.pAvg );
 }
 
 void BJT::setModelStr( QString model )
@@ -317,8 +288,8 @@ void BJT::simState( StateIO& s )
     s.io( m_region );
     if( m_ratings ){      // Only then: keyframes of circuits without the check are unchanged
         s.io( m_base );
-        s.io( m_icNow ); s.io( m_pNow ); s.io( m_icAvg ); s.io( m_pAvg );
+        s.io( m_rat.iNow ); s.io( m_rat.pNow ); s.io( m_rat.iAvg ); s.io( m_rat.pAvg );
         s.io( m_vceMax ); s.io( m_vceNow ); s.io( m_vebNow );
-        s.io( m_lastT ); s.io( m_peakT ); s.io( m_peaked );
+        s.io( m_rat.lastT ); s.io( m_rat.peakT ); s.io( m_rat.peaked );
     }
 }

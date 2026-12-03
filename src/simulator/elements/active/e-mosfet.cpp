@@ -11,6 +11,9 @@
 #include "simulator.h"
 #include "e-pin.h"
 #include "e-node.h"
+#include "mainwindow.h"
+#include "utils.h"
+#include <QDomDocument>
 
 eMosfet::eMosfet( QString id )
        : eResistor( id )
@@ -194,8 +197,72 @@ void eMosfet::noiseSources( QList<NoiseSrc>& list )   // Channel thermal noise 4
     list.append( s );
 }
 
+QHash<QString, mosfetData_t> eMosfet::m_mosfets;
+QStringList eMosfet::m_names;
+
+QStringList eMosfet::modelNames() { return m_names; }
+
+bool eMosfet::modelData( QString name, mosfetData_t* d )
+{
+    if( !m_mosfets.contains( name ) ) return false;
+    *d = m_mosfets.value( name );
+    return true;
+}
+
+void eMosfet::toCustom( const char* prop )
+{
+    if( m_applying || m_model == "Custom" ) return;
+    qDebug() << "[eMosfet]" << m_elmId << prop << "edited: model" << m_model << "-> Custom";
+    m_model = "Custom";
+}
+
+void eMosfet::getModels() // Static: resources/data/mosfets.model
+{
+    m_mosfets.clear();
+    m_names.clear();
+
+    QString modelsFile = MainWindow::self()->getDataFilePath( "mosfets.model" );
+    QDomDocument domDoc = fileToDomDoc( modelsFile, "eMosfet::getModels" );
+    QDomNode node = domDoc.documentElement().firstChild();
+    while( !node.isNull() )
+    {
+        QDomElement itemset = node.toElement();
+        if( itemset.tagName() == "itemset" )
+        {
+            bool pCh = itemset.attribute("type").toUpper() == "PMOS";
+            QDomNode nodei = itemset.firstChild();
+            while( !nodei.isNull() )
+            {
+                QDomElement item = nodei.toElement();
+                if( item.tagName() == "item" )
+                {
+                    mosfetData_t d;
+                    d.pChannel = pCh;
+                    d.rdson = item.attribute("rdson").toDouble();
+                    d.vth   = item.attribute("vth").toDouble();
+                    d.cgs   = item.attribute("cgs").toDouble()*1e-12;   // pF; absent: 0
+                    d.cgd   = item.attribute("cgd").toDouble()*1e-12;
+                    d.vds   = item.attribute("vds").toDouble();
+                    d.vgs   = item.attribute("vgs").toDouble();
+                    d.id    = item.attribute("id").toDouble();
+                    d.idm   = item.attribute("idm").toDouble();
+                    d.ptot  = item.attribute("ptot").toDouble();
+                    QString name = item.attribute("name");
+                    if( d.rdson > 0 && d.vth > 0 ){
+                        m_mosfets.insert( name, d );
+                        m_names.append( name );
+                    }
+                }
+                nodei = nodei.nextSibling();
+        }   }
+        node = node.nextSibling();
+    }
+    m_names.append( "Custom" );
+}
+
 void eMosfet::setRDSon( double rdson )
 {
+    if( differs( rdson, m_RDSon ) ) toCustom("RDSon");
     if( rdson < cero_doub ) rdson = cero_doub;
     if( rdson > 1000 ) rdson = 1000;
     m_RDSon = rdson;
@@ -209,6 +276,7 @@ void eMosfet::setRDSon( double rdson )
 void eMosfet::setThreshold( double th )
 {
     if( th >= 0 && th < 0.01 ) return;
+    if( differs( th, m_threshold ) ) toCustom("Threshold");
     if( th < -1000 ) th = -1000;
     m_threshold = th; 
     updateValues();

@@ -1,0 +1,33 @@
+<!DOCTYPE SimulIDE>
+
+<!-- MOSFET models for the Mosfet component (e-mosfet.cpp, specs/saturation-and-fet-ratings.md § 4.1).
+     The channel: rdson (Ω, the sheet's RDS(on) max at VGS = 10 V: SimulIDE's RDSon is the on-resistance
+     at 10 V, R = RDSon (10 − Vth)/(VGS − Vth) at other drives), vth (V, VGS(th) typical, a magnitude for
+     P channel; the model starts conducting at 0.75 × vth), cgs / cgd (pF, constant: Ciss − Crss and
+     Crss at the sheet's VDS; 0 = none). Ratings for the Ratings check: vds (VDSS, V), vgs (±VGS, V),
+     id (A, continuous at 25 °C case, or ambient for small-signal parts), idm (A, pulsed), ptot (W, same
+     condition). Every value is the maker's sheet as recalled on 2026-12-03, not checked yet
+     (electronics TODO bjt-ratings-verify: transistor ratings). -->
+<itemlib>
+    <itemset type="NMOS">
+        <item name="2N7000"  rdson="5"      vth="2.1"  cgs="16"   cgd="4"   vds="60"  vgs="20" id="0.2"   idm="0.5"  ptot="0.4"  /><!-- onsemi, TO-92 -->
+        <item name="2N7002"  rdson="5"      vth="2.1"  cgs="20"   cgd="3"   vds="60"  vgs="20" id="0.115" idm="0.8"  ptot="0.2"  /><!-- onsemi, SOT-23 -->
+        <item name="BS170"   rdson="5"      vth="2.1"  cgs="20"   cgd="4"   vds="60"  vgs="20" id="0.5"   idm="1.2"  ptot="0.83" /><!-- onsemi, TO-92 -->
+        <item name="BSS138"  rdson="3.5"    vth="1.3"  cgs="21"   cgd="6"   vds="50"  vgs="20" id="0.22"  idm="0.88" ptot="0.36" /><!-- onsemi, SOT-23 -->
+        <item name="AO3400"  rdson="0.033"  vth="1.05" cgs="550"  cgd="80"  vds="30"  vgs="12" id="5.7"   idm="30"   ptot="1.4"  /><!-- Alpha & Omega, SOT-23; RDS(on) at 4.5 V (no 10 V row: VGS max 12 V) -->
+        <item name="IRF510"  rdson="0.54"   vth="3"    cgs="165"  cgd="15"  vds="100" vgs="20" id="5.6"   idm="20"   ptot="43"   /><!-- Vishay, TO-220 -->
+        <item name="IRF520N" rdson="0.2"    vth="3"    cgs="305"  cgd="25"  vds="100" vgs="20" id="9.7"   idm="38"   ptot="48"   /><!-- Infineon (IR), TO-220 -->
+        <item name="IRF530N" rdson="0.09"   vth="3"    cgs="600"  cgd="40"  vds="100" vgs="20" id="17"    idm="60"   ptot="70"   /><!-- Infineon (IR), TO-220 -->
+        <item name="IRF540N" rdson="0.044"  vth="3"    cgs="1710" cgd="250" vds="100" vgs="20" id="33"    idm="110"  ptot="130"  /><!-- Infineon (IR), TO-220 -->
+        <item name="IRFZ44N" rdson="0.0175" vth="3"    cgs="1320" cgd="150" vds="55"  vgs="20" id="49"    idm="160"  ptot="94"   /><!-- Infineon (IR), TO-220 -->
+        <item name="IRLZ44N" rdson="0.022"  vth="1.5"  cgs="1560" cgd="140" vds="55"  vgs="16" id="47"    idm="160"  ptot="110"  /><!-- Infineon (IR), TO-220, logic level -->
+        <item name="IRF3205" rdson="0.008"  vth="3"    cgs="3000" cgd="250" vds="55"  vgs="20" id="110"   idm="390"  ptot="200"  /><!-- Infineon (IR), TO-220 -->
+        <item name="IRF740"  rdson="0.55"   vth="3"    cgs="1280" cgd="120" vds="400" vgs="20" id="10"    idm="40"   ptot="125"  /><!-- Vishay, TO-220 -->
+        <item name="IRF840"  rdson="0.85"   vth="3"    cgs="1180" cgd="120" vds="500" vgs="20" id="8"     idm="32"   ptot="125"  /><!-- Vishay, TO-220 -->
+    </itemset>
+    <itemset type="PMOS">
+        <item name="BS250"    rdson="14"    vth="2.5"  cgs="50"   cgd="10"  vds="45"  vgs="20" id="0.23"  idm="0.6"  ptot="0.83" /><!-- Diodes Inc / Zetex, TO-92 -->
+        <item name="IRF9540N" rdson="0.117" vth="3"    cgs="1130" cgd="170" vds="100" vgs="20" id="23"    idm="76"   ptot="140"  /><!-- Infineon (IR), TO-220 -->
+        <item name="IRF4905"  rdson="0.02"  vth="3"    cgs="2880" cgd="520" vds="55"  vgs="20" id="74"    idm="260"  ptot="200"  /><!-- Infineon (IR), TO-220 -->
+    </itemset>
+</itemlib>
