@@ -24,7 +24,7 @@ A **Scenarios** tab in the bottom pane, before Parts: a row per scenario (●, n
 - **Double-click** or Enter applies a scenario (user, 2026-12-03).
 - **Edit…** (Space, or the context menu) opens a dialog with the name and a **multiline description** (one undo step), the row's settings count, and every setting in a table (part, setting, the scenario's value, the value now when it differs): what applying changes is bold and listed first, as the row's hover lists it. **+ Save current** opens the same dialog for the new scenario (a name already used asks before replacing it).
 - Backspace deletes after a question; the context menu adds move up / down.
-- After each of its dialogs the pane takes the keyboard back. Before, the focus could land on the code editor (collapsed to 0 px in the main window), whose Cmd+S then crashed with no document open (2026-12-03): the editor now ignores save / save as / reload without a document, and Cmd+S is the editor's only when it shows (`CircuitWidget::fileKey`).
+- After each of its dialogs the pane takes the keyboard back. Before, the focus could land on the code editor (collapsed to 0 px in the main window), whose Cmd+S then crashed with no document open (2026-12-03): the editor now ignores save / save as / reload without a document, and Cmd+N / O / S are the editor's only while it has a document open, the circuit's otherwise (`CircuitWidget::fileKey`).
 
 ## CLI
 

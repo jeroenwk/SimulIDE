@@ -1407,8 +1407,10 @@ bool CircuitWidget::fileKey( QKeyEvent* ev, QWidget* to )
     QPointer<QWidget> f = QApplication::focusWidget();
     QWidget* ctx = f ? static_cast<QWidget*>( f ) : to;
     if( ctx == &m_circView || m_circView.isAncestorOf( ctx ) ) return false;
-    for( QWidget* w = ctx; w; w = w->parentWidget() )   // Only an editor that shows: the main window's
-        if( qobject_cast<EditorWidget*>( w ) && !w->visibleRegion().isEmpty() ) return false;   // is collapsed to 0 px when closed, and can keep the focus after a dialog
+    // An editor with no document has nothing to save: the main window's, collapsed to 0 px when
+    // closed, can keep the focus after a dialog, and its Cmd+S crashed (2026-12-03)
+    for( QWidget* w = ctx; w; w = w->parentWidget() )
+        if( EditorWidget* ed = qobject_cast<EditorWidget*>( w ) ){ if( ed->getCodeEditor() ) return false; break; }
     if( QApplication::activePopupWidget() || QApplication::activeModalWidget() ) return false;
     if( ev->isAutoRepeat() ) return true;               // Held down: done at the press
 
