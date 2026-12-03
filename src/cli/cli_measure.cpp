@@ -40,6 +40,7 @@
 #include "fuse.h"
 #include "resistor.h"
 #include "bjt.h"
+#include "triac.h"
 #include "mosfet.h"
 #include "jfet.h"
 #include "currreg.h"
@@ -255,6 +256,13 @@ QJsonObject readComp( Component* comp )
             o["p_avg"]   = num( q->pAvg() );       // Power low-passed (100 ms), vs Ptot
             o["vce_max"] = num( q->vceMax() );     // Highest VCE since the start, vs VCEO
         }
+    }
+    else if( Triac* tr = dynamic_cast<Triac*>( comp ) )   // specs/part-ratings.md § 5
+    {
+        o["gate"]   = tr->gateStr();
+        o["i_main"] = num( tr->mainCurrent() );   // MT2 -> MT1
+        o["i_gate"] = num( tr->gateCurrent() );   // Into the gate pin
+        if( tr->ratings() ){ o["ratings"] = true; o["it_rms"] = num( tr->itRmsNow() ); }
     }
     else if( dynamic_cast<Mosfet*>( comp ) )      // Drain current and the region
     {

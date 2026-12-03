@@ -1,6 +1,6 @@
 # Spec: part ratings and fault limits (BJT, triac, transformer)
 
-Status: **step 0 done** (committed 7e75a8f), **step 1 done** (2026-12-03, not committed), steps 2–5 to do, branch `feature/part-ratings`. Asked by the user on
+Status: **step 0 done** (committed 7e75a8f), **step 1 done** (committed 5a264ff), step 2 deferred, **step 3 done** (2026-12-03, not committed), steps 4–5 to do, branch `feature/part-ratings`. Asked by the user on
 2026-12-03 for the solder_station repair, where a simulation of R3's burn-out (the 0.33 Ω shunt)
 met five model limits (electronics `TODO.html`, tasks `bjt-breakdown`, `bjt-breakdown-slow`,
 `triac-gate`, `trafo-winding-res`, `triac-trigger-names`). Design decisions taken by the user the
@@ -105,35 +105,62 @@ step while part states are on; with Ratings on it asks for it even with the badg
 Ratings off the breakdown terms are skipped as today (BV = 0), so BJT circuits stay on the fast
 path. Measured: § 8.
 
-## 4. Step 2: BJT `Fault` (manual)
+## 4. Step 2: BJT `Fault` — deferred
 
-`Fault` = `None` / `B-C short` / `B-E open` / `B-C short, B-E open` / `C-E short`, also in the
-context menu. A short is a 0.1 Ω element between the two pins, an open junction takes that
-junction out of the stamps (its current 0). Only on a part with the property set; `None` costs
-nothing. It replaces the red wire and the removal of T1 in `solder_station/sim/zd919_scenarios.py`,
-and the 1 kV threshold trick. A part that fails by itself when overloaded (as the resistor burns)
-is not in this step: like the diode's `diode-damage`, only when a project needs it.
+Deferred by the user on 2026-12-03, before any code: faulty components are to be thought out more
+broadly later, possibly not as part of the models themselves. The station's scenarios keep their
+red wire and T1's removal (`solder_station/sim/zd919_scenarios.py`). Electronics TODO `bjt-fault`.
 
 ## 5. Step 3: triac
 
 ### 5.1 Gate as a junction (`triac-gate`)
 
-Today: `GateRes` (100 Ω) between the gate pin and MT1, no forward drop, conducts both ways, and
-the trigger is sensed as the current in that resistor. New gate: a diode pair (anti-parallel, as
-the gate–MT1 junction conducts in both quadrants) with a forward drop of about 0.7 V, a series
-resistance `GateRes` (default 10 Ω [INFERRED from the BT136's VGT 0.7–1.5 V at its IGT, VGM 5 V
-at IGM 2 A, datasheet p. 1–2]), and a reverse breakdown. `TrigCurr` is the current into the gate
-pin. Check: `solder_station/sim/zd919_burnout.py` with RH 2 Ω gives about 9.7 A through T1 at the
-burn-out, as the stand-in (a 1N4007 in the gate lead, GateRes 1 Ω) did.
+Before: `GateRes` (100 Ω) between the gate pin and MT1, no forward drop, conducting both ways; the
+trigger is sensed as the current in that resistor. Now, property **`Gate`**:
 
-Compatibility: a property `Gate` = `Junction` / `Resistor`. New parts get `Junction`; a circuit
-saved without the attribute loads as `Resistor` (the old model, unchanged).
+- **`Junction`** (new parts): `GateRes` from the gate pin to an inner node, and from there two
+  diodes in anti-parallel to MT1 (a gate conducts in both quadrants), n = 2, IS = 13 nA: 0.70 V at
+  10 mA, 1.0 V at 3.7 A [INFERRED from VGT 0.7 V typ, 1.5 V max at IGT 5–30 mA; Philips BT136 1997
+  p. 2]. `GateRes` default **1 Ω** [INFERRED]: 2 A (IGM) through the gate at about 3 V, under VGM
+  5 V [DOC p. 1]. `TrigCurr` is still compared with the current into the gate pin. The gate
+  diodes and their node exist only in this mode.
+- **`Resistor`**: the old model, unchanged. A circuit saved without the attribute loads so:
+  every path that builds parts from a document (open, paste, undo / redo, a subcircuit's
+  contents) runs under `Circuit::fromDoc()` (`DocBuild` in `loadStrDoc` and `loadSubCircuit`),
+  and the triac takes the old gate there. `Gate` is saved only as `Junction`.
+- Changing `Gate` during a run switches the circuit off (`powerCircOff`), as other parts that
+  change their structure do.
+- In Junction mode the triac turns on within the iterations and off only on the step's
+  converged solution, as the SCR (create-circuit #497). Resistor mode keeps its old latch.
+
+**A diac firing into the junction gate** did not converge (Duncan fig. 43.4: 13 × slower, about
+270 solver faults at each firing). Just after the diac turned on, the gate diode was still
+linearized near 0.25 V, so the diac current of that iteration was below its holding current: it
+turned off, its voltage rose past breakover, it turned on, and so on. Fixed in the **diac** the
+SCR's way: on within the iterations, off only on the step's converged solution
+(`test_diac_into_junction_gate.py`). With linear parts around it the converged step is the same,
+so old circuits give the same results (Duncan 43.4 with the resistor gate: peak 0.4251 A before,
+0.4252 A after).
+
+Not done here (step 5): the check on the station, `solder_station/sim/zd919_burnout.py` with RH
+2 Ω and the triac's Junction gate instead of its stand-in (a 1N4007 in the gate lead, GateRes 1 Ω):
+about 9.7 A through T1 at the burn-out.
 
 ### 5.2 Ratings checkbox
 
-`Ratings` (bool), `ITrms` (A, 4), `ITSM` (A, 25), `IGM` (A, 2), `VDRM` (V, 600): BT136-600
-defaults [DOC p. 1]. States `OVER` (rms over 100 ms above ITrms), `SURGE` (a peak above ITSM),
-`GATE OVER` (gate peak above IGM), `VDRM` (blocking voltage exceeded; no breakover modelled).
+`Ratings` (bool, off by default) and the group Ratings: `ITrms` (A, 4), `ITSM` (A, 25), `IGM`
+(A, 2), `VDRM` (V, 600), the BT136-600's [DOC p. 1]; at these defaults they are not saved. States
+(fault), priority SURGE > GATE OVER > OVER > OVERVOLT > ON / OFF:
+
+- `SURGE`: an instant main current above ITSM, shown 100 ms after;
+- `GATE OVER`: an instant gate current above IGM, shown 100 ms after;
+- `OVER`: the main current r.m.s. through a first-order 100 ms low-pass (of I²) above ITrms; back
+  below 95 %;
+- `OVERVOLT`: |V(MT2 − MT1)| above VDRM (no breakover is modelled: the triac stays off).
+
+The check runs in `stepSettled()` (which the triac already gets every step) and, in a quiet
+circuit, at each frame. `read` gives for every triac `gate`, `i_main`, `i_gate`, and with the
+check on `ratings` and `it_rms`.
 
 ## 6. Step 4: transformer winding resistance (`trafo-winding-res`)
 
@@ -198,3 +225,41 @@ old = step 0 build, wall time in s):
 
 Off: as the old build within the noise. On: +0 to +2 %. AoE 10.90 swings ±15 % between runs of
 the same binary and says nothing either way.
+
+### Step 3 (2026-12-03) [SIMULATED]
+
+`tests/regress/test_triac_gate_ratings.py`, 24 checks, red before (no Gate property), all pass:
+
+| Check | Simulated | Expected |
+|---|---|---|
+| a new triac | Gate Junction, GateRes 1 Ω | |
+| gate pin at ±9 mA (5 V through 470 Ω) | ±0.7056 V | 0.70 V + 9 mV; old gate 0.877 V (0.8772) |
+| 12 V through 2 Ω into the gate | 3.664 A | (12 − 1.0) / 3 = 3.66 A; old gate 0.1176 A |
+| fires at 13 mA, not at 4.3 mA (TrigCurr 10 mA) | 0.113 A / 12 µA main current | |
+| Ratings on: 27 A / 5.4 A at 40 and 200 ms / gate 3.7 A / 700 V | SURGE / ON, OVER / GATE OVER / OVERVOLT | ITSM 25 A, ITrms 4 A (passed at 76 ms), IGM 2 A, VDRM 600 V |
+| `it_rms` at 200 ms | 5.138 A | I × √(1 − e^−2) = 5.138 A |
+| Ratings off at 27 A | ON | no rating state |
+| saving: new triac / defaults off | `Gate="Junction"`; no Ratings, ITrms, ITSM, IGM, VDRM | |
+| a file without `Gate` | reopens as Resistor, saves its line unchanged | |
+
+`tests/regress/test_diac_into_junction_gate.py` (Duncan fig. 43.4, 100 ms): red before the diac fix
+(2547 solver faults with the junction gate), after it 0 faults with either gate, peak main
+current 0.429 A (resistor gate 0.425 A), as fast as the resistor gate.
+
+Also: 30 related regression tests (thyristors, diac, optocouplers, meters, triggers, history,
+key frames, the floating pair, BJT) and `tests/cli/smoke.sh` 302/302 pass. All 12 existing circuits
+with a triac (10 book figures, the station's two) reopen with the resistor gate and save their
+triac lines unchanged.
+
+Benchmark (`tools/sim_bench.sh --list specs/part-ratings/triac_bench.txt`, best of 3, two rounds;
+old = step 0 build; wall time in s):
+
+| Circuit (span) | old | new, as saved | junction gate | junction gate + Ratings |
+|---|---|---|---|---|
+| Duncan 43.4, diac-fired triac (20 s) | 4.12 / 4.16 | 4.08 / 4.12 | 4.53 / 4.57 | 4.73 / 4.77 |
+| Scherz 4.126, light dimmer (20 s) | 4.67 / 4.67 | 4.63 / 4.68 | 5.08 / 5.12 | 5.33 / 5.32 |
+| solder station board (2 s) | 2.93 / 2.97 | 2.97 / 2.97 | — | 3.03 / 2.98 (resistor gate) |
+
+As saved: as the old build (the diac change costs nothing). The junction gate: +10 % in a circuit
+that is mostly the triac (two more nonlinear elements iterating at each firing). Ratings: +4–5 %
+there, +0–2 % on the station's 50-node board.

@@ -180,6 +180,12 @@ class Circuit : public QGraphicsScene
         void remPin( QString pinId ) { m_pinMap.remove( pinId ); }
         Pin* pinById( QString pinId ) { return m_pinMap.value( pinId ); }
         bool loading() { return m_loading; }
+
+        // True while parts are built from a saved document: a circuit loaded, pasted, undone /
+        // redone, or a subcircuit's contents. A part whose default changed (the Triac's Gate)
+        // takes the old one there, so an attribute missing from an old file keeps its meaning
+ static bool fromDoc() { return s_docDepth > 0; }
+ static int s_docDepth;
         int  undoIndex() { return m_undoIndex; }
         bool restoring() { return m_undo || m_redo; }     // Undo / redo is setting properties
         void joinUndoSteps( int index );     // The steps saved after index become one
@@ -331,5 +337,12 @@ class Circuit : public QGraphicsScene
         QList<Node*>      m_oldNodes;
         QMap<CompBase*, QString> m_compStrMap;
 };
+
+struct DocBuild   // Circuit::fromDoc() while it lives
+{
+    DocBuild() { ++Circuit::s_docDepth; }
+    ~DocBuild(){ --Circuit::s_docDepth; }
+};
+
 
 #endif
