@@ -2,7 +2,7 @@
 
 Status: phase 1, the mini scope, trigger level, single-trace cycling and speed keys implemented
 (2026-12-03), merged into main (2ec0d13). Wires with a voltage reference (ground or a rail) and
-reference rails implemented on `feature/wire-inspect` (2026-12-03).
+reference rails implemented (2026-12-03), merged into main.
 
 ## Behaviour
 
