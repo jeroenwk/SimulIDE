@@ -1,6 +1,6 @@
 # Spec: inductor saturation, and a Ratings check on every transistor
 
-Status: **steps 1–7 done** (2026-12-03, not committed), branch `feature/sat-fet-ratings`. Asked by the user on 2026-12-03:
+Status: **done**, merged into main 2026-12-03 (de54253), branch `feature/sat-fet-ratings`. Asked by the user on 2026-12-03:
 "build coil saturation", and "the same ratings check for all transistor types as is done for the
 BJT" ([part-ratings.md](part-ratings.md) § 3). The coil part comes from the led_driver repair,
 where a saturating coil (T1, 392 µH) is one explanation for CS reaching the 1.4 V OCP level
