@@ -78,6 +78,8 @@ class OpAmp : public Component, public eElement
         void startSlew( double vs );
         uint64_t slewStep();         // ps between slew steps
         double gbwAlpha();           // GBW pole: share of the last output kept (0 without GBW)
+        double refVolt() const;      // The output's reference: the supply pins' midpoint (Use Supply Pins), else 0 V
+        double railCoef( int r ) const;   // Share of rail r's node in the output source: 1 tied, 0.5 the reference
 
         enum { LIN=0, SAT_P, SAT_N, SLEW, ILIM };   // SLEW: output a source at m_slewV, moved by events; ILIM: a current source at +-I_Max
         enum { aOP=0, aON, aPO, aNO, aR0, aR1, aNum };  // Internal pins, see stamp(); aR0/aR1: output row, rail column
@@ -112,11 +114,12 @@ class OpAmp : public Component, public eElement
         double m_slewRate;           // V/s, 0 = none
         double m_ib, m_ios, m_vos;
         double m_gbw;                // Hz, 0 = flat gain
-        double m_gbwPrev;            // Output at the last settled step (the pole's state)
+        double m_gbwPrev;            // Output at the last settled step, from the reference (the pole's state)
         uint64_t m_gbwT;             // Time of m_gbwPrev
         uint64_t m_stampT;           // Time of the last stampMode()
-        double m_slewV;              // SLEW: output source voltage
-        double m_lastOut;            // Output at the last solved step (slew check)
+        double m_slewV;              // SLEW: output source voltage, from the reference
+        double m_stampVr;            // Reference when last stamped
+        double m_lastOut;            // Output at the last solved step, from the reference (slew check)
         uint64_t m_lastT;
         bool   m_lastValid;
         int    m_slewDir;            // Direction of the last slew step (0 = none yet)

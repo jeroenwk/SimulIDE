@@ -160,7 +160,7 @@ void OpAmp::initialize()
     m_flipTime = 0;
     m_checkStable = false;
     m_satVd = m_satOut = 0;
-    m_stampI = m_stampVpos = m_stampVneg = 0;
+    m_stampI = m_stampVpos = m_stampVneg = m_stampVr = 0;
     m_constIn = 0;
     m_dirty = true;
     m_linIter = 0;
@@ -297,7 +297,7 @@ void OpAmp::stampSupply( double G, double gG )
         for( int r=0; r<2; ++r ){   // Tied to rail r: +G*V_r in the current delivered, s = -G
             ePin* e = m_sup.getEpin( 8+2*k+r );
             if( !e->getEnode() ) continue;
-            double sr = ( on && r == m_railNow ) ? -G : 0;
+            double sr = on ? -railCoef( r )*G : 0;
             if( m_railDiag[k][r] ) e->stampAdmitance(-sr );
             else                   e->stampSingAdm( sr );
         }
@@ -337,9 +337,9 @@ void OpAmp::stampMode()
     }
     int rail = ( m_mode == SAT_P ) ? 0 : ( m_mode == SAT_N ) ? 1 : -1;
     m_railNow = ( rail >= 0 && m_railOn[rail] ) ? rail : -1;   // Tied to the rail's node: no constant
-    for( int r=0; r<2; ++r ){
+    for( int r=0; r<2; ++r ){   // G*Vout - c*G*V_rail: c = 1 tied to the rail, 0.5 the reference
         ePin* e = m_aux.getEpin( aR0+r );
-        if( e->getEnode() ) e->stampSingAdm( ( r == m_railNow ) ? G : 0 );   // G*Vout - G*V_rail
+        if( e->getEnode() ) e->stampSingAdm( railCoef( r )*G );
     }
     double I = ( m_mode == LIN  ) ? G*( ( 1-a )*m_constIn+a*m_gbwPrev+m_nudge )
              : ( m_railNow >= 0 ) ? 0
@@ -351,6 +351,7 @@ void OpAmp::stampMode()
     if( m_powerPins ) stampSupply( G, gG );
     m_stampVpos = m_voltPos;
     m_stampVneg = m_voltNeg;
+    m_stampVr = refVolt();
     m_stampT = Simulator::self()->circTime();
     m_dirty = false;
 }
@@ -359,13 +360,14 @@ void OpAmp::stepSettled()
 {
     double a = gbwAlpha();
     double vdS = m_inputP->getVoltage()-m_inputN->getVoltage()+m_vos;
-    double ideal = a*m_gbwPrev+( 1-a )*vdS*m_gain;   // With GBW, where the pole takes the output now
+    double vr = refVolt();
+    double ideal = vr+a*m_gbwPrev+( 1-a )*vdS*m_gain;   // With GBW, where the pole takes the output now
     if( m_output->getEnode() ){   // Into the part: G*(Vout - source), the source is in the aux pins too
         double src = ( m_mode == LIN ) ? ideal
-                   : ( m_mode == SAT_P ) ? m_voltPos : ( m_mode == SAT_N ) ? m_voltNeg : m_slewV;
+                   : ( m_mode == SAT_P ) ? m_voltPos : ( m_mode == SAT_N ) ? m_voltNeg : vr+m_slewV;
         if( m_mode == ILIM ) m_output->setTrueCurrent(-( m_stampI-m_output->getVoltage()/m_impNow ) );
         else                 m_output->setTrueCurrent( ( m_output->getVoltage()-src )/m_outImp );
-        m_lastOut = m_output->getVoltage();
+        m_lastOut = m_output->getVoltage()-vr;
         m_lastT = Simulator::self()->circTime();
         m_lastValid = true;
         if( m_mode != SLEW ) m_grace = 0;
@@ -420,12 +422,13 @@ void OpAmp::voltChanged() // Called when any pin node change volt
     double vn = m_inputN->getVoltage();
     double vd = vp-vn+m_vos;
     double a = gbwAlpha();
-    double ideal = a*m_gbwPrev+( 1-a )*vd*m_gain;   // a = 0 without GBW
+    double vr = refVolt();   // A real op amp works between its own supply pins (0 V without them)
+    double ideal = vr+a*m_gbwPrev+( 1-a )*vd*m_gain;   // a = 0 without GBW
     double out = m_output->getVoltage();
 
     if( m_mode == SLEW ){                      // The output ramps in runEvent(); only follow the rails
-        if( m_slewV > m_voltPos ){ m_slewV = m_voltPos; m_dirty = true; }
-        if( m_slewV < m_voltNeg ){ m_slewV = m_voltNeg; m_dirty = true; }
+        if( vr+m_slewV > m_voltPos ){ m_slewV = m_voltPos-vr; m_dirty = true; }
+        if( vr+m_slewV < m_voltNeg ){ m_slewV = m_voltNeg-vr; m_dirty = true; }
         if( m_dirty ){ sim->notCorverged(); stampMode(); }
         return;
     }
@@ -531,7 +534,7 @@ void OpAmp::voltChanged() // Called when any pin node change volt
         uint64_t gap = sim->circTime() > prev ? sim->circTime()-prev : 0;
         double dt = qMin( gap, slewStep() )*1e-12;
         double maxDv = m_slewRate*dt+m_grace;
-        double dv = out-m_lastOut;
+        double dv = out-vr-m_lastOut;
         if( qFabs( dv ) > maxDv*1.001+1e-6 ){
             startSlew( m_lastOut+( dv > 0 ? maxDv : -maxDv ) );
             return;
@@ -564,7 +567,7 @@ double OpAmp::loadCurrent( double ideal )
     if( oN->getNodeNumber() != 0 ) return oN->currentExcept( m_elmId+"-" );
     if( m_mode == ILIM ) return m_stampI;
     double src = ( m_mode == LIN ) ? ideal
-               : ( m_mode == SAT_P ) ? m_voltPos : ( m_mode == SAT_N ) ? m_voltNeg : m_slewV;
+               : ( m_mode == SAT_P ) ? m_voltPos : ( m_mode == SAT_N ) ? m_voltNeg : refVolt()+m_slewV;
     return src/m_outImp;
 }
 
@@ -580,7 +583,8 @@ uint64_t OpAmp::slewStep()   // Steps of 0.2 % of the supply span, 1 ns to 10 us
 void OpAmp::startSlew( double vs )
 {
     Simulator* sim = Simulator::self();
-    m_slewV = qBound( m_voltNeg, vs, m_voltPos );
+    double vr = refVolt();
+    m_slewV = qBound( m_voltNeg-vr, vs, m_voltPos-vr );
     m_slewDir = 0;
     m_grace = 0;
     m_mode = SLEW;
@@ -607,7 +611,8 @@ void OpAmp::runEvent()
     uint64_t step = slewStep();
     double dv = m_slewRate*step*1e-12;
     double vd = m_inputP->getVoltage()-m_inputN->getVoltage()+m_vos;
-    double target = qBound( m_voltNeg, m_gain*vd, m_voltPos );
+    double vr = refVolt();                     // The ramp is relative to the reference
+    double target = qBound( m_voltNeg-vr, m_gain*vd, m_voltPos-vr );
     // With feedback the target moves with the output: the loop gain sets how far to go. The
     // linear solution is within reach when out + (target-out)/(1+loop) is within dv; the loop
     // is unknown here, so take the step and let the LIN solve judge: leave SLEW when the
@@ -622,14 +627,14 @@ void OpAmp::runEvent()
         // past a rail at any output but the linear one (Gain 1e5: 60 uV of error): that went to
         // SAT, solved the output at the rail, and slewed back, in 60 mV hops for ever (#650)
         bool reached = qFabs( dist ) <= dv;
-        if     ( reached && target >= m_voltPos ) m_mode = SAT_P;
-        else if( reached && target <= m_voltNeg ) m_mode = SAT_N;
+        if     ( reached && target >= m_voltPos-vr ) m_mode = SAT_P;
+        else if( reached && target <= m_voltNeg-vr ) m_mode = SAT_N;
         else{
             m_mode = LIN;
             m_linIter = 0;
             m_checkStable = true;
             m_satVd  = vd;
-            m_satOut = m_slewV;
+            m_satOut = vr+m_slewV;
         }
         m_lastOut = m_slewV;                   // The LIN solve starts from here: within one step
         m_lastT = sim->circTime();
@@ -644,6 +649,25 @@ void OpAmp::runEvent()
     m_slewDir = dir;
     stampMode();
     sim->addEvent( step, this );
+}
+
+double OpAmp::refVolt() const
+{
+    // With Use Supply Pins the output, the GBW pole's state and the slew ramp are taken from the
+    // midpoint of the supply pins, as in a real op amp: lifting the whole op amp (supply and inputs
+    // together) changes nothing inside it. Before, they were taken from circuit ground, so an op amp
+    // floating on a switching node had to slew the node's jumps, and a finite gain's error grew
+    // with the height above ground (led_driver COMP buffer). Split supplies symmetric about ground
+    // are unchanged; without supply pins the reference stays 0 V.
+    if( !m_powerPins ) return 0;
+    return 0.5*( m_voltPos+m_voltNeg );
+}
+
+double OpAmp::railCoef( int r ) const
+{
+    if( r == m_railNow ) return 1;                                   // Tied to the rail (SAT)
+    if( m_powerPins && ( m_mode == LIN || m_mode == SLEW ) ) return 0.5;   // Half of the reference
+    return 0;
 }
 
 double OpAmp::gbwAlpha()
@@ -710,6 +734,12 @@ void OpAmp::setPowerPins( bool set )
         m_pin[4]->removeConnector();
     }
     m_powerPins = set;
+    // Inputs are input-mode IoPins: a leak to circuit ground (1 GOhm by default). Floating on its
+    // supply, a real op amp's inputs see nothing of ground: 1 TOhm keeps a DC path for an input
+    // that nothing else drives (60 pA at 60 V instead of 60 nA, five times the LM10's own Ib)
+    double imp = set ? 1e12 : high_imp;
+    m_inputP->setInputImp( imp );
+    m_inputN->setInputImp( imp );
     updtProperties();
 }
 
