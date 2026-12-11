@@ -22,6 +22,9 @@ class eNode
 
         void addEpin( ePin* epin );
         void remEpin( ePin* epin );
+        // Changes whenever an ePin joins or leaves this node, from a counter shared by all nodes:
+        // a cache keyed on (node, epinsGen) is never fooled by a new node at a reused address
+        uint64_t epinsGen() const { return m_epinsGen; }
         void clear();
 
         void voltChangedCallback( eElement* el );
@@ -107,6 +110,8 @@ class eNode
         QString m_id;
 
         QList<ePin*> m_ePinList;
+        uint64_t m_epinsGen = 0;
+        static uint64_t s_epinsGen;
 
         CallBackElement* m_voltChEl;
         CallBackElement* m_nonLinEl;

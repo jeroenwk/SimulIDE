@@ -160,6 +160,16 @@ class Pin : public QGraphicsItem, public ePin, public Updatable
         QRectF     m_area;
         Connector* my_connector;
         Component* m_component;
+
+        // getCurrent(): the ePins whose currents it sums, found once per node layout (node and
+        // its epinsGen) instead of a prefix compare on every ePin of the node at every call.
+        // Mode: 0 not built, 1 own + m_curPins (a part's internal ePins), 2 m_curPins only (a
+        // subcircuit's pin: what the parts inside draw), 3 own only (a subcircuit without prefix)
+        void buildCurrentPins( eNode* node );
+        eNode*   m_curNode = nullptr;
+        uint64_t m_curGen = 0;
+        int      m_curMode = 0;
+        QVector<ePin*> m_curPins;
         LaChannel* m_dataCannel;    // connect to Logic Analyzer
         Pin*       m_conPin;        // Pin at the other side of connector
 

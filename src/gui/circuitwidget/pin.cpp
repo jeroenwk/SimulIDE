@@ -517,24 +517,41 @@ double Pin::getCurrent()   // Into the component (A)
     // both give the net's total: the split between them is not defined
     eNode* node = getEnode();
     if( !node || !m_component || hasTrueCurrent() ) return ePin::getCurrent();
+    // Triggers on a current call this at every step: the ePins to sum only change with the
+    // node's ePin list (a new simulation start), so they are looked up then, not per call
+    if( node != m_curNode || node->epinsGen() != m_curGen ) buildCurrentPins( node );
+
+    double current = ( m_curMode == 2 ) ? 0 : ePin::getCurrent();
+    for( ePin* e : m_curPins ) current += e->ePin::getCurrent();
+    return current;
+}
+
+void Pin::buildCurrentPins( eNode* node )
+{
+    m_curNode = node;
+    m_curGen  = node->epinsGen();
+    m_curPins.clear();
     SubCircuit* sub = dynamic_cast<SubCircuit*>( m_component->parentItem() );
     if( !sub || !sub->getPinTunnels().contains( (Tunnel*)m_component ) )
     {
         // A part that loads or drives its pin's node through internal elements (a VCO's input
         // resistance, its Norton outputs: create-circuit #655) adds their ePins' currents: they
         // are the part's own (id "<uid>-ePinN"), on this node, and not one of its Pins
-        double current = ePin::getCurrent();
+        m_curMode = 1;
         QString prefix = m_component->getUid()+"-ePin";
         for( ePin* e : node->getEpins() )
             if( e != this && e->getId().startsWith( prefix ) && !dynamic_cast<Pin*>( e ) )
-                current += e->ePin::getCurrent();
-        return current;
+                m_curPins.append( e );
+        qDebug() << "[pincur]" << m_id << "own + internal ePins:" << m_curPins.size()
+                 << "of" << node->getEpins().size() << "on its node, layout" << m_curGen;
+        return;
     }
     QString prefix = sub->innerPrefix();
-    if( prefix.isEmpty() ) return ePin::getCurrent();
+    if( prefix.isEmpty() ){ m_curMode = 3; qDebug() << "[pincur]" << m_id << "subcircuit pin, no prefix: own current"; return; }
 
-    double current = 0;
+    m_curMode = 2;
     for( ePin* e : node->getEpins() )
-        if( e != this && e->getId().startsWith( prefix ) ) current += e->ePin::getCurrent();
-    return current;
+        if( e != this && e->getId().startsWith( prefix ) ) m_curPins.append( e );
+    qDebug() << "[pincur]" << m_id << "subcircuit pin: inner ePins" << m_curPins.size()
+             << "of" << node->getEpins().size() << "on its node, layout" << m_curGen;
 }

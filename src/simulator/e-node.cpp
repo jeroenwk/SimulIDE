@@ -336,12 +336,19 @@ void  eNode::setVolt( double v )
     }
 }
 
+uint64_t eNode::s_epinsGen = 0;
+
 void eNode::addEpin( ePin* epin )
-{ if( !m_ePinList.contains(epin)) m_ePinList.append(epin); }
+{
+    if( m_ePinList.contains(epin) ) return;
+    m_ePinList.append(epin);
+    m_epinsGen = ++s_epinsGen;
+}
 
 void eNode::remEpin( ePin* epin )
 {
-    if( m_ePinList.contains(epin) ) m_ePinList.removeOne( epin );
+    if( !m_ePinList.removeOne( epin ) ) return;
+    m_epinsGen = ++s_epinsGen;
 }
 
 void eNode::clear()
