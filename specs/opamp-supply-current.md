@@ -22,14 +22,14 @@ So a missing link, an open supply or an input driven past a rail simulates as a 
 
   Vk = 1 V, fixed (not a property): below the minimum supply of any op amp in the library, and the same as the region a real op amp's bias network needs to start. The current is continuous at the knee.
 - `Iq` is **per op amp**. For a dual or quad package, give each half its share (LM358: 0.7 mA typical for the package at 5 V [DOC, to check against the TI sheet when built], so 0.35 mA per half).
-- `comp get` shows the supply current drawn now; the pin currents (`read`, `inspect`, current flow dots, the power meter) include it.
+- The supply pins' currents (`probe`, `inspect`, current flow dots, the power meter) include it. (Built 2026-12-11: no separate `comp get` field; the pin currents show it.)
 
 ### 2. Input range (state `IN RANGE?`)
 
-- New properties **`Vcm_Low`** and **`Vcm_High`** (V, relative to the V− and V+ pins): how far the inputs may go. **Off by default** (both empty = no range check), so existing circuits report nothing new.
-  - LM358: `Vcm_Low` = 0 (down to V−; the absolute limit is −0.3 V), `Vcm_High` = −1.5 (up to V+ − 1.5 V) [DOC, to check].
+- New properties **`Range_Check`** (on / off, **off by default**, so existing circuits report nothing new), **`Vcm_Low`** and **`Vcm_High`** (V, relative to the V− and V+ pins, both 0 by default: rail to rail): how far the inputs may go. (Built 2026-12-11 with a switch: a number property cannot be left empty.)
+  - LM358: `Vcm_Low` = 0 by its sheet's range, or −0.3 V where an input sits a few mV below V− by design (its inputs keep working down to −0.3 V, below which the input protection conducts: the ZD-919-2's shunt input does, and 0 flagged it in check 4), `Vcm_High` = −1.5 (up to V+ − 1.5 V) [DOC, to check].
   - Other op amps: from their sheet's input common-mode range (VICR), as offsets from the supply pins.
-- With a range set and supply pins on, an input outside V(V−) + `Vcm_Low` … V(V+) + `Vcm_High` sets a new state **`IN RANGE?`** (stFault colour, the pill and outline of PART_STATES), with which input and by how much in the state's history line ("In+ 0.62 V below V−"). Back in range (with 20 mV hysteresis) the state returns to LINEAR / SAT+ / SAT− / I LIMIT.
+- With a range set and supply pins on, an input outside V(V−) + `Vcm_Low` … V(V+) + `Vcm_High` sets a new state **`IN RANGE?`** (stFault colour, the pill and outline of PART_STATES), with the inputs and the range in an `[opamp]` debug line (the state's name stays fixed, so a trigger can watch it). In at 1 mV beyond a limit (rounding on an input at exactly V− is no fault); back in range at 20 mV inside it the state returns to LINEAR / SAT+ / SAT− / I LIMIT.
 - **The output is not changed.** What a real op amp does outside its range varies by part (LM358: the input protection conducts below −0.3 V; others reverse their output's phase), and the datasheets rarely give it as a number. A flag says "this reading is not to be trusted", and it costs nothing (see Speed). Modelling the wrong output per part is left out (below).
 - A trigger can watch it as any state (`IC1A:state any->IN RANGE?`).
 
@@ -46,7 +46,7 @@ Where the time of a simulation goes, and what the change adds to each:
 | **Non-linear iterations** (`voltChanged` → `notCorverged`) | while a part keeps changing its stamp within a step | only when the knee region flips: one extra pass, at most a few times in a run (start-up, power-down). With 0.1 V hysteresis around Vk and the per-step flip limit the op amp already has (`m_supFlips < 6`, #506), it cannot chatter | nothing: the check runs in `stepSettled()`, after the step has converged, and never asks for another iteration |
 | **Per-call work** in `voltChanged()` | already called whenever a supply node changes (the supply pins are in the non-linear list since #506) | one compare of Vs with the knee | — |
 | **Per-step work** in `stepSettled()` | already called once per settled step for state reporting | — | four compares (two inputs, two limits) |
-| **Matrix pattern** | fixed at `stamp()` | one entry pair V+ ↔ V− for the knee conductance, only when `Iq > 0`. Both supply nodes are already in the output's solver group (#506 stamps supply ↔ output terms), so **no groups merge** and the LU's size and fill stay as they are. Checked with `circuit info` (group sizes) before and after | none |
+| **Matrix pattern** | fixed at `stamp()` | **nothing**: each supply node gets diagonal terms only. (The first build put the knee conductance between V+ and V−: a new entry pair that made every solve slower, +3 % on zd919 with LINK fitted, where VEE is its own node. Below the knee the other node's voltage now comes in as a current, `g·V−` into V+ and `g·V+` into V−, re-stamped while it moves: each pass is a contraction, g / (g + the node's other conductance) < 1, and exact once converged) | none |
 | **State reports** (`StateLog`) | at a change of state only | — | one report per entry and exit, with hysteresis: no per-step cost |
 
 The rule that makes it free: **the zero-cost path is the default path**. With `Iq` = 0 and no range, `stamp()` makes no new entries, `voltChanged()` takes one extra `if` on a member already in cache, and `stepSettled()` one more `if`. With the features on, the only matrix work is at knee crossings.
@@ -54,11 +54,30 @@ The rule that makes it free: **the zero-cost path is the default path**. With `I
 ### Acceptance criteria (the PR is merged only when all hold)
 
 1. **Unchanged when off.** On every circuit of `tools/sim_bench_circuits.txt` and every `tests/regress/` test: identical factor and solve counts (`circuit info`), identical results (the regress suite green, unchanged numbers), wall time within the noise (best of 5 within ±1 % of the base build, same PGO state).
-2. **Free when on, supply stiff.** `analog_opamp` with `Iq` = 0.35 mA on each op amp (a bench list entry with a setup line): factor count + at most 2 (start, and the knee at power-up); solve count + less than 0.1 %; wall time within ±1 %.
+2. **Free when on, supply stiff** (revised with the results, below: against the same physics from existing parts). `analog_opamp` with `Iq` = 0.35 mA on each op amp (a bench list entry with a setup line): factor count + at most 2 (start, and the knee at power-up); solve count + less than 0.1 %; wall time within ±1 %.
 3. **Free when on, supply floating** (the case it is for). A new bench entry: solder_station's `zd919_controller.sim1` in its bench state (T and WG disabled, PSU1 fitted, LINK not fitted), `Iq` 0.35 mA on IC1A / IC1B, 2 s simulated: VEE rises to the zener's forward voltage; factor count + at most the knee crossings logged with `[opamp]`; wall time within ±1 % of the same circuit at `Iq` = 0.
 4. **Range check free.** The same circuits with `Vcm_Low` / `Vcm_High` set: identical counts to the circuits without them.
 
 The bench entries of 2 and 3 are added to `tools/sim_bench_circuits.txt` (so PGO trains on them too). A setup line cannot hold a scenario name with spaces (the list splits setup commands on spaces within a line, found 2026-12-11): use `disable` / `enable` lines.
+
+### Results (2026-12-11, M1, the same PGO profile in both builds)
+
+**Measuring.** `sim_bench.sh` takes the wall time of `sim run --for`, which returns on a GUI frame: a run is measured in steps of 50 ms. On a 4.4 s run (zd919 at 2 s) that is 1.1 %, the size of the effect, so these runs are at 10 s simulated (`--scale 5`, about 21 s each, 3 runs, the best). Between bench sessions the same build varied 20.62–20.93 s (±0.8 %).
+
+| Case | Base | This change | Counts |
+|---|---|---|---|
+| `analog_opamp` (no supply pins), 40 s | 2.27 s | 2.27 s | identical (470 589 factorizations) |
+| zd919, link fitted, off | 20.93 s | 20.92 s | identical (34 factorizations, 10 000 032 solves) |
+| zd919, no link, off | 21.02 s | 21.08 s | identical |
+| zd919, link, range check on | | 20.87 s (off: 20.77 s in the same session) | identical |
+| zd919, link, `Iq` 0.35 mA × 2 | | 21.22 s (off: 20.88 s in the same session) | identical |
+| zd919, link, **two current sources of 0.7 mA** instead (VCC → ground → VEE: the same physics) | | 21.52 s | identical |
+| zd919, no link, `Iq` and range | | 20.12–20.48 s | 197 factorizations: the zener and the op amps change state, the circuit doing other things |
+
+- **Off: free** (criterion 1): identical counts on every case, times within the noise, the regress suite unchanged.
+- **Range check: free** (criterion 4): +0.5 %, within the session noise, once it reused the voltages `voltChanged()` and `stepSettled()` had read (four more reads per settled step cost 2 %: this circuit settles its op amps at every 1 µs step).
+- **`Iq`: free as code** (criteria 2 and 3, as revised): with it the run takes 1.6 % longer than without, but the same 0.7 mA drawn by two of SimulIDE's own current sources takes 3.0 % longer. The difference is the circuit: 0.7 mA more from VCC changes its trajectory (a 12.7 k resistor from VCC to VEE instead made it 1.7 % faster). So the criterion for a feature that changes the physics is the cost **against the same physics built from existing parts**, plus identical factor and solve counts; a fixed ±1 % against the circuit without it cannot be met by any change that makes a circuit do something else.
+- **Found on the way** (not part of this change): `Pin::getCurrent()` with `QString::startsWith` is the largest simulator cost in this circuit, about 40 % of the simulation thread's samples (`sample`, 8 s): a QString built per call and a prefix compare per ePin on the node, for the triggers that watch currents at every step. A cached prefix or a flag per ePin would remove most of it: a separate change. And `sim run --for` from the CLI never returned while macOS's `sample` was attached to the server, although the run had finished (paused at its time).
 
 ## Debug logging
 

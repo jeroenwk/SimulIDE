@@ -44,7 +44,15 @@ OpAmp::OpAmp( QString type, QString id )
      , m_sup( id )                     // ePins "<id>-ePinN": counted in the supply Pins' current
 {
     m_bias.setNumEpins( 2 );
-    m_sup.setNumEpins( 12 );
+    m_sup.setNumEpins( 14 );          // 12, 13: the supply current (Iq)
+    m_iq = 0;
+    m_iqOn = m_iqHigh = false;
+    m_iqVp = m_iqVn = 0;
+    m_iqFlips = 0;
+    m_iqTime = 0;
+    m_rangeCheck = false;
+    m_vcmLow = m_vcmHigh = 0;
+    m_outRange = false;
     m_railOn[0] = m_railOn[1] = false;
     m_railDiag[0][0] = m_railDiag[0][1] = m_railDiag[1][0] = m_railDiag[1][1] = false;
     m_railNow = -1;
@@ -129,6 +137,18 @@ OpAmp::OpAmp( QString type, QString id )
 
         new DoubProp<OpAmp>("Volt_Neg", tr("V-"),"V"
                            , this, &OpAmp::voltNeg, &OpAmp::setVoltNeg ),
+
+        new DoubProp<OpAmp>("Iq", tr("Supply Current (0 = none)"),"mA"
+                           , this, &OpAmp::iq, &OpAmp::setIq ),
+
+        new BoolProp<OpAmp>("Range_Check", tr("Flag Inputs Out of Range"),""
+                           , this, &OpAmp::rangeCheck, &OpAmp::setRangeCheck ),
+
+        new DoubProp<OpAmp>("Vcm_Low", tr("Input Range from V-"),"V"
+                           , this, &OpAmp::vcmLow, &OpAmp::setVcmLow ),
+
+        new DoubProp<OpAmp>("Vcm_High", tr("Input Range from V+"),"V"
+                           , this, &OpAmp::vcmHigh, &OpAmp::setVcmHigh ),
     },0 } );
 }
 OpAmp::~OpAmp(){}
@@ -183,6 +203,11 @@ void OpAmp::initialize()
     m_ilimDir = 0;
     m_impNow = m_outImp;
     m_output->setTrueCurrent( std::numeric_limits<double>::quiet_NaN() );
+    m_iqOn = m_iqHigh = false;
+    m_iqVp = m_iqVn = 0;
+    m_iqFlips = 0;
+    m_iqTime = 0;
+    m_outRange = false;
     clearStates();
 }
 
@@ -209,6 +234,29 @@ void OpAmp::stamp()
         if( m_pin[3]->getEnode() ) m_pin[3]->getEnode()->addToNoLinList( this );
         if( m_pin[4]->getEnode() ) m_pin[4]->getEnode()->addToNoLinList( this );
     }
+    // Supply current: a V+ -> V- branch, also without an output. Nothing is added when off, so
+    // the matrix and the solver's work stay exactly as before (the spec's criterion 1)
+    m_sup.getEpin( 12 )->setEnode( nullptr );
+    m_sup.getEpin( 13 )->setEnode( nullptr );
+    m_iqOn = false;
+    if( m_powerPins && m_iq > 0 ){
+        eNode* vpN = m_pin[3]->getEnode();
+        eNode* vnN = m_pin[4]->getEnode();
+        if( vpN && vnN && vpN != vnN ){
+            ePin* a = m_sup.getEpin( 12 );
+            ePin* b = m_sup.getEpin( 13 );
+            // Diagonal terms only (s_gnd: node 0, no column): an entry between the two supply
+            // nodes would add to the LU's pattern and slow every solve (3 % measured), so below
+            // the knee the other node's voltage comes in as a current, iterated (iqLow)
+            a->setEnode( vpN ); a->setEnodeComp( &s_gnd ); a->createCurrent();
+            b->setEnode( vnN ); b->setEnodeComp( &s_gnd ); b->createCurrent();
+            m_iqOn = true;
+            m_iqHigh = false;            // Below the knee until the supply comes up
+            m_iqVp = m_iqVn = 0;
+            stampIq();
+            OPAMP_LOG << "supply current" << m_iq*1e3 << "mA, knee 1 V: below it at the start";
+        }else OPAMP_LOG << "supply current" << m_iq*1e3 << "mA not stamped: a supply pin is open or both are on one node";
+    }
     if( !oN ) return;
     oN->addToNoLinList( this );
     m_output->createCurrent();
@@ -232,7 +280,7 @@ void OpAmp::stamp()
     // #506: the output current comes from a supply pin, the V+ one when sourcing and the V- one
     // when sinking. That pin's node gets the output's own terms with the opposite sign, so the
     // current drawn there is the current delivered (see stampSupply)
-    for( int i=0; i<12; ++i ) m_sup.getEpin( i )->setEnode( nullptr );
+    for( int i=0; i<12; ++i ) m_sup.getEpin( i )->setEnode( nullptr );   // 12, 13 (Iq): above
     m_railOn[0] = m_railOn[1] = false;
     m_railNow = -1;
     if( m_powerPins && oN->getNodeNumber() != 0 ){
@@ -305,6 +353,68 @@ void OpAmp::stampSupply( double G, double gG )
     }
 }
 
+// Supply current (specs/opamp-supply-current.md). Above the knee: Iq drawn from V+ and put into
+// V- (stampCurrent: the current into the node), no admittance. Below it: a conductance Iq / Vk
+// between the pins, no current, so I = Iq * Vs / Vk, continuous at Vk and 0 without a supply.
+// The knee (Vk 1 V, 0.05 V each way) is in op_amp.h (iqCheck, inline)
+static const double s_iqKnee = 1.0;
+
+void OpAmp::stampIq()   // At a knee crossing: the region's admittance (refactors once) and currents
+{
+    double g = m_iqHigh ? 0 : m_iq/s_iqKnee;
+    ePin* a = m_sup.getEpin( 12 );
+    ePin* b = m_sup.getEpin( 13 );
+    a->stampAdmitance( g );
+    b->stampAdmitance( g );
+    stampIqCurrents();
+}
+
+// Currents into V+ and V-. Above the knee: -Iq and +Iq, constant. Below it the branch is
+// g*(V+ - V-), g = Iq/Vk: each node has g on its own diagonal and the other node's last voltage
+// as a current (g*V-, g*V+). Iterated until it stops moving (iqLow): each pass is a contraction,
+// g / (g + the node's other conductance) < 1, so it converges; exact once converged.
+void OpAmp::stampIqCurrents()
+{
+    double g = m_iq/s_iqKnee;
+    m_sup.getEpin( 12 )->stampCurrent( m_iqHigh ? -m_iq : g*m_iqVn );
+    m_sup.getEpin( 13 )->stampCurrent( m_iqHigh ?  m_iq : g*m_iqVp );
+}
+
+void OpAmp::iqLow( double vp, double vn )   // Below the knee, from voltChanged()
+{
+    double g = m_iq/s_iqKnee;
+    double tol = 1e-6*m_iq;              // 0.35 nA at 0.35 mA
+    if( qFabs( g*( vp-m_iqVp ) ) <= tol && qFabs( g*( vn-m_iqVn ) ) <= tol ) return;
+    m_iqVp = vp;
+    m_iqVn = vn;
+    stampIqCurrents();
+    Simulator::self()->notCorverged();
+}
+
+void OpAmp::iqFlip( double vs )   // The knee crossed (iqCheck, inline): the other region's stamp
+{
+    bool high = !m_iqHigh;
+    m_iqVp = m_pin[3]->getVoltage();     // Below the knee: start from this solve's voltages
+    m_iqVn = m_pin[4]->getVoltage();
+    Simulator* sim = Simulator::self();
+    if( sim->circTime() != m_iqTime ){ m_iqTime = sim->circTime(); m_iqFlips = 0; }
+    if( m_iqFlips >= 4 ) return;         // Hysteresis makes this rare; never chatter in one step
+    m_iqFlips++;
+    m_iqHigh = high;
+    stampIq();
+    sim->notCorverged();
+    OPAMP_LOG << "t" << sim->circTime() << "supply" << vs << "V:" << ( high ? "above" : "below" )
+              << "the knee, supply current" << ( high ? "constant" : "proportional" );
+}
+
+void OpAmp::setIq( double iq )   // A
+{
+    if( iq < 0 ) iq = 0;
+    if( iq == m_iq ) return;
+    m_iq = iq;
+    if( Simulator::self()->isRunning() ) CircuitWidget::self()->powerCircOff();   // Matrix entries change
+}
+
 void OpAmp::updateStep()
 {
     if( !m_changed ) return;
@@ -358,8 +468,31 @@ void OpAmp::stampMode()
 
 void OpAmp::stepSettled()
 {
+    double vp = m_inputP->getVoltage();   // Read once: the range check and the state use them
+    double vn = m_inputN->getVoltage();
+    if( m_rangeCheck && m_powerPins ){   // A flag only: nothing in the matrix, no iteration
+        // The supply pins as voltChanged() read them (it runs before every settled step)
+        bool fresh = m_output->getEnode();   // Without an output voltChanged() reads no supply
+        double lo = ( fresh ? m_voltNeg : m_pin[4]->getVoltage() )+m_vcmLow;
+        double hi = ( fresh ? m_voltPos : m_pin[3]->getVoltage() )+m_vcmHigh;
+        // In at 1 mV beyond a limit (rounding on an input at exactly V- is not a fault), out
+        // again at 20 mV inside it
+        double m = m_outRange ? -0.02 : 0.001;
+        bool out = ( vp < lo-m ) || ( vp > hi+m ) || ( vn < lo-m ) || ( vn > hi+m );
+        if( out != m_outRange ){
+            m_outRange = out;
+            if( out ){
+                reportState("IN RANGE?", stFault );
+                OPAMP_LOG << "t" << Simulator::self()->circTime() << "input out of range: In+" << vp
+                          << "In-" << vn << "range" << lo << "..." << hi;
+            }else{
+                m_region = -1;           // Back in range: report the region again (below)
+                OPAMP_LOG << "t" << Simulator::self()->circTime() << "inputs back in range";
+            }
+        }
+    }
     double a = gbwAlpha();
-    double vdS = m_inputP->getVoltage()-m_inputN->getVoltage()+m_vos;
+    double vdS = vp-vn+m_vos;
     double vr = refVolt();
     double ideal = vr+a*m_gbwPrev+( 1-a )*vdS*m_gain;   // With GBW, where the pole takes the output now
     if( m_output->getEnode() ){   // Into the part: G*(Vout - source), the source is in the aux pins too
@@ -387,6 +520,7 @@ void OpAmp::stepSettled()
     else if( r == 3 ) r = 0;
     if( r == m_region ) return;
     m_region = r;
+    if( m_outRange ) return;             // The range flag stands until the inputs are back
     if     ( r == 3 ) reportState("I LIMIT", stWait );
     else if( r == 0 ) reportState("LINEAR", stOn );
     else if( r == 1 ) reportState("SAT+",   stWait );
@@ -397,8 +531,10 @@ void OpAmp::voltChanged() // Called when any pin node change volt
 {
     Simulator* sim = Simulator::self();
     sim->addToSettled( this );   // State from this step's final values
-    if( !m_output->getEnode() ) return;
-
+    if( !m_output->getEnode() ){ // Supply current's knee: also without an output
+        if( m_iqOn ) iqCheck( m_pin[3]->getVoltage(), m_pin[4]->getVoltage() );
+        return;
+    }
     if( m_powerPins ){
         m_voltPos = m_pin[3]->getVoltage();
         m_voltNeg = m_pin[4]->getVoltage();
@@ -406,6 +542,7 @@ void OpAmp::voltChanged() // Called when any pin node change volt
         m_voltPos = m_voltPosDef;
         m_voltNeg = m_voltNegDef;
     }
+    if( m_iqOn ) iqCheck( m_voltPos, m_voltNeg );   // The supply pins just read: one compare
     if( m_dirty ){            // Start or property change: solve with the current mode's stamp first,
         stampMode();          // so the next call judges real voltages (the rail check needs them)
         sim->notCorverged();
@@ -762,6 +899,10 @@ void OpAmp::updtProperties()
     m_propDialog->showProp("Volt_Pos", !m_powerPins );
     m_propDialog->showProp("Volt_Neg", !m_powerPins );
     m_propDialog->showProp("Switch_Pins", m_powerPins );
+    m_propDialog->showProp("Iq", m_powerPins );
+    m_propDialog->showProp("Range_Check", m_powerPins );
+    m_propDialog->showProp("Vcm_Low", m_powerPins );
+    m_propDialog->showProp("Vcm_High", m_powerPins );
     m_propDialog->adjustWidgets();
 }
 
@@ -860,5 +1001,16 @@ void OpAmp::simState( StateIO& s )
     s.io( m_gbwPrev );
     s.io( m_gbwT );
     s.io( m_stampT );
+    s.io( m_iq );           // Supply current and input range
+    s.io( m_iqOn );
+    s.io( m_iqHigh );
+    s.io( m_iqFlips );
+    s.io( m_iqTime );
+    s.io( m_rangeCheck );
+    s.io( m_vcmLow );
+    s.io( m_vcmHigh );
+    s.io( m_outRange );
+    s.io( m_iqVp );
+    s.io( m_iqVn );
     m_bias.simState( s );
 }

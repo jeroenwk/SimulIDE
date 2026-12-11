@@ -58,6 +58,16 @@ class OpAmp : public Component, public eElement
 
         virtual void runEvent() override;                 // Slew steps
 
+        // Supply current and input range (specs/opamp-supply-current.md), 0 / off = as before:
+        double iq() { return m_iq; }                      // A, V+ -> V- (Use Supply Pins only)
+        void setIq( double iq );
+        bool rangeCheck() { return m_rangeCheck; }        // Flag inputs outside the common-mode range
+        void setRangeCheck( bool c ) { m_rangeCheck = c; m_outRange = false; }
+        double vcmLow() { return m_vcmLow; }              // V, from the V- pin (LM358: 0)
+        void setVcmLow( double v ) { m_vcmLow = v; }
+        double vcmHigh() { return m_vcmHigh; }            // V, from the V+ pin (LM358: -1.5)
+        void setVcmHigh( double v ) { m_vcmHigh = v; }
+
         bool powerPins() {return m_powerPins; }
         void setPowerPins( bool set );
 
@@ -144,6 +154,31 @@ class OpAmp : public Component, public eElement
         double loadCurrent( double ideal );   // A, delivered by the output to the rest of its node
 
         int m_region;                // Part state: -1 none, 0 linear, 1 SAT+, 2 SAT- (stepSettled)
+
+        // Supply current (Iq): m_sup ePin 12 on V+ and 13 on V-, each with the other as its
+        // admittance's far end. Above the knee a constant current (right-hand side only, no
+        // refactoring), below it a conductance Iq / Vk. Stamped only when the region changes.
+        double m_iq;                 // A, 0 = off
+        bool   m_iqOn;               // Iq > 0, supply pins on two different nodes: stamped
+        bool   m_iqHigh;             // Above the knee: the constant current
+        int    m_iqFlips;            // Region changes in this time step (at most 4)
+        uint64_t m_iqTime;
+        double m_iqVp, m_iqVn;       // Below the knee: the supply voltages in the stamped currents
+        void   stampIq();
+        void   stampIqCurrents();
+        void   iqFlip( double vs );
+        void   iqLow( double vp, double vn );
+        // Called for every voltChanged(): above the knee one compare, inline (Vk 1 V, 0.05 V of
+        // hysteresis each way: above at 1.05 V, below at 0.95 V)
+        inline void iqCheck( double vp, double vn ){
+            double vs = vp-vn;
+            if( m_iqHigh ? ( vs <= 0.95 ) : ( vs >= 1.05 ) ) iqFlip( vs );
+            if( !m_iqHigh ) iqLow( vp, vn );
+        }
+        // Input range: inputs outside V(V-)+Vcm_Low ... V(V+)+Vcm_High flag "IN RANGE?"
+        bool   m_rangeCheck;
+        double m_vcmLow, m_vcmHigh;
+        bool   m_outRange;           // Flagged now
 
         IoPin* m_inputP;
         IoPin* m_inputN;

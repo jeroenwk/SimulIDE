@@ -43,6 +43,21 @@ What is left out: further poles (phase margin: a single pole is always stable), 
 input common-mode range, the asymmetric slew rates of some parts (one SlewRate for both
 directions), and noise (en, in).
 
+## Supply current and input range (Supply group)
+
+With **Use Supply Pins** on, two more things a real op amp does ([specs/opamp-supply-current.md](../specs/opamp-supply-current.md)), both off by default:
+
+| Property | Unit | What it does |
+|---|---|---|
+| `Iq` | mA | Supply current, into V+ and out of V−, besides the output's current (#506). Below a supply of 1 V it falls off as a resistor of 1 V / Iq, so an unpowered op amp pumps nothing into a floating node (reversed supplies too). 0 = none |
+| `Range_Check` | | Flag inputs outside the common-mode range: state **IN RANGE?** (fault colour); the output is not changed |
+| `Vcm_Low` | V | The range's lower end, from the V− pin (0 = down to V−) |
+| `Vcm_High` | V | The range's upper end, from the V+ pin (−1.5 = up to V+ − 1.5 V) |
+
+`Iq` is per op amp: give each half of a dual its share. LM358: 0.7 mA per package at 5 V typical, so 0.35 mA per half; input range 0 to V+ − 1.5 V by its sheet, but its inputs keep working down to −0.3 V (below that its input protection conducts): `Vcm_Low` −0.3 where an input runs a few mV below V− by design (a shunt), 0 for the sheet's guaranteed range. The flag enters at 1 mV beyond a limit and leaves at 20 mV inside it. `[opamp]` debug lines log the knee region and each range entry and exit.
+
+**Speed:** with `Iq` 0 and the check off, nothing is added to the matrix. Above the knee the current is a constant (the right-hand side only: no refactoring); the knee is crossed with 0.1 V of hysteresis, typically once at power-up. The range check runs after each settled step and never touches the matrix. Measured in the spec.
+
 ## Checks
 
 `tests/regress/test_opamp_errors.py` (16 checks against hand calculations): Vos on a follower
@@ -53,6 +68,14 @@ comparator swinging 30 V in 2.3 µs; a follower with no slew rate following 100 
 0.1 mV; the 0.5 V/µs follower turning a 100 kHz, 10 V sine into a 2.5 V p-p triangle
 (AoE Fig. 4.37's distortion). The earlier op-amp regressions (BH-032, CC-368) are unchanged.
 Keyframes (going back in time) stay identical with all four set.
+
+`tests/regress/test_opamp_supply_current.py`: `Iq` 1 mA through 1 k lifts V− to 1.000 V; `Iq` 0
+draws nothing; below the knee 0.5 mA at 0.5 V; a reversed −5 V supply −5 mA; V− on a capacitor
+only charges up to V+ and no further; no more than 2 extra LU factorizations.
+`tests/regress/test_opamp_input_range.py`: LINEAR at 2 V, IN RANGE? at −0.5 V and at 4 V
+(above 5 − 1.5), LINEAR again; the output identical with the check off.
+`tests/regress/test_opamp_supply_zd919.py`: the ZD-919-2 controller on a bench supply: without
+its VEE–COM link VEE rises to a diode drop and IC1A flags IN RANGE?; with it, VEE 0 V and no flag.
 
 `tests/regress/test_opamp_gbw.py`: a GBW 1 MHz follower reaches 0.633 V 159 ns after a 1 V
 step (1 − e⁻¹ = 0.632 with τ = 1/(2π·GBW)) and 0.998 V after 1 µs; with GBW 0 the step is

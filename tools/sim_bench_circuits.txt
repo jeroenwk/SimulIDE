@@ -6,3 +6,7 @@ analog_bjt_lc | 15s  | resources/examples/Active/BJT/Osc_Hartley.sim1
 logic_ff      | 150s | resources/examples/Logic/counter-60_FF.sim1 | comp set Clock-45 Freq=100kHz
 avr_arduino   | 20s  | resources/examples/Micro/Arduino/oscope8544/oscope8544.sim1
 scripted_spi  | 25s  | resources/examples/Scripted/SPI_Digipot/SPIDigipot-test.sim1
+# Op amps on supply pins, with and without their supply current and range check (specs/opamp-supply-current.md;
+# a frozen copy of solder_station's controller in its bench state). Wall time moves in 50 ms frames: compare at --scale 5
+zd919_bench   | 2s   | tests/regress/opamp_supply/zd919_controller.sim1 | disable T,WG ; enable PSU1,LINK
+zd919_bench_iq | 2s  | tests/regress/opamp_supply/zd919_controller.sim1 | disable T,WG ; enable PSU1,LINK ; comp set IC1A Iq=0.35mA Range_Check=true Vcm_Low=-0.3 Vcm_High=-1.5 ; comp set IC1B Iq=0.35mA Range_Check=true Vcm_Low=-0.3 Vcm_High=-1.5
