@@ -1,0 +1,744 @@
+<circuit version="1.1.0-SR2" rev="261204" stepSize="1000000" stepsPS="1000000" NLsteps="100000" reaStep="1000000" skip="10000000000" animate="0" >
+<description>
+# ZD-919-2 soldering-station controller (Velleman 48 W station)
+
+The whole controller board of the station under repair (`../specs/SPEC.md` §3), from the maker&#x27;s ZD-919 schematic (`../schema/zd-919_schematic_zhongdi_2001.jpg`) with its three errors corrected: D2 and E1 the other way round, and E4 (47 µF, on the -2 board) added. Values from the EEVblog thread and the board&#x27;s colour bands, except W2: 15 kΩ as measured on this board (2026-12-01), where the thread says 75 kΩ. All results here are **[SIMULATED]**, from the re-run of 2026-12-03 with 15 kΩ on SimulIDE&#x27;s new parts (the transformer as measured, T1&#x27;s and the triac&#x27;s ratings, the triac&#x27;s junction gate).
+
+**In one sentence:** the iron&#x27;s heater is also its thermometer (its resistance rises steeply as it heats), so the board measures the heater&#x27;s resistance while it heats it, and switches it off in short bursts once that resistance says the knob&#x27;s temperature is reached.
+
+## How to use it
+
+- **RH is the iron&#x27;s heater.** Its value stands for the temperature: 3 Ω = cold, 12 Ω = 48 W at 24 V, 14–18 Ω = where the station starts cutting in this model. Change it with the mouse (double-click → Resistance) between runs. Saved at 18 Ω.
+- **W1 is the temperature knob.** In this model, turning the dial to 100 % makes the station regulate at a higher resistance (hotter): see &quot;What the knob sets&quot;.
+- **Scope:** CH1 the shunt R3 (heater current × 0.33 Ω), CH2 the 555 output (high = heater **off**), CH3 the held peak on E3, CH4 the knob&#x27;s voltage. Ground = COM, the transformer&#x27;s black wire.
+- **Triggers** (Triggers pane; they count, they don&#x27;t pause): *heater cut: 555 output high* counts each time the station switches the heater off; *R3 over its 3 W rating* counts each time the shunt&#x27;s current goes past 4.3 A peak (3 A rms = 3 W). *R3 burnt open* counts when R3&#x27;s overheat check burns it; *T1 conducting* counts each time T1&#x27;s collector current passes 20 mA, i.e. each time T1 really pulls the gate down (the same count as *heater cut* on a sound board); *T1 over its current rating* counts when T1&#x27;s collector current leaves ±500 mA, the S9013&#x27;s IC maximum (its sheet, p. 1). Tick &quot;pause&quot; on one to stop the run at that moment. T1 and the triac also show their own rating states (Ratings check on): T1 PEAK / OVER / OVERVOLT, the triac SURGE / GATE OVER / OVER / OVERVOLT.
+- **R3 has 3 W with the overheat check on** (Power 3 W: the rating taken for the real part, by its size; Overheat ticked; thermal time constant 35 s from the rating [INFERRED]): its badge shows OK, HOT (above 3 W averaged over τ) or BURNT, and at 4 × its rating it burns open, as the real one did. Right-click → Replace resistor puts in a new one; a restart does too.
+- **Scenario script** `zd919_scenarios.py` (Scripts tab): tick the scenarios in the **Run only** row (`warmup`, `knob`, `faults`, `t1short`; none ticked = all, about 13 min), then Run. A case the model cannot solve is reported NOT CONVERGING and skipped. Each one prints a START and an END line. It steps the heater and the knob and prints the tables below; `faults` prints a T1 line per case: the most that went into T1&#x27;s collector and base, and the hits of its two triggers. It never saves: however it ends (finished, error or Stop) it reopens the circuit from its file, so the circuit is back as saved, not modified and stopped.
+- **Burn-out script** `zd919_burnout.py` (Scripts tab): the shorted iron once more, in time windows from 4 ms before the instant R3 burns open to 16 ms after it: what reaches T1, and the trigger hits. Four variants: the circuit as saved; the triac&#x27;s old gate (`Gate=Resistor`, 100 Ω); T1 with its Ratings check off (no breakdown voltages); the transformer without winding resistance: the last three for that run only. About 2.5 min. It never saves either.
+- **SimulIDE&#x27;s own parts, since 2026-12-03** (SimulIDE `specs/part-ratings.md`), where the circuit stood in for them on 2026-12-01: the transformer **T** as measured (turns from its voltages without load, 12.2 + 14.8 V at 230 V; `PrimaryRes` 66 Ω, `SecondaryRes` 0.3, 0.4 Ω); **T1** the S9013H model with its Ratings check (breakdown from its ratings: 24 V, 7 V); the triac **TR1** with a junction gate (`Gate=Junction`, 1 Ω) and its Ratings check. GJ, the 1N4007 that stood in the triac&#x27;s gate lead, is gone. What each adds is under Results, &quot;What each new part adds&quot;.
+- **Bench-supply test (SPEC §6.4.2), Scenarios tab.** Two scenarios: *Station on the mains* (as saved: the bench gear drawn greyed, not fitted) and *Bench §6.4.2* (CZ1 unplugged: T and WG greyed instead; PSU1 on VCC, VEE linked to COM by LINK). Apply one (double-click), press Power, then work the switches: **S_PEAK** (the 47 kΩ on the peak node: checks 2 and 3) and **S_PSU2** (0.5 V on the shunt: check 4). The script does the same: `zd919_scenarios.py`, tick `bench` (about 1.5 min). The reference rails **VCC, COM, VEE −7.5 V** (x = −444, the user&#x27;s, 2026-12-11) are tap points: they drive nothing.
+- **Give it time.** E3 holds its peak with a time constant of about 12 s: at power-up the transformer&#x27;s inrush charges it, and the station only settles after 10–20 simulated seconds.
+
+## The stages (the coloured boxes), in the order the signal goes
+
+**MAINS (grey) · WG, T.** 230 V 50 Hz into the transformer ZDT-30-6, 0-11-24 V. The black wire (0 V) is the board&#x27;s common, COM; the secondary floats from mains earth. The 11 V tap feeds the supplies, the 24 V end the heater.
+
+**VCC (green) · D1, R1, E1.** Half-wave rectifier from the 11 V tap: D1 → R1 51 Ω → E1 330 µF, **+5.3 to +7.4 V** here: it sags while the heater draws from the same winding (5.3 V with the heater cold, 7.1 V at 18 Ω). Feeds the 555, the op amps&#x27; V+, the knob&#x27;s divider, and R20, the gate drive (24–33 mA all the time).
+
+**VEE −7.5 V (green, two boxes) · D2, R2 / ZW, E2.** D2 the other way round makes the negative half-cycles into **−7.31 V**, held by the 7.3 V zener (as measured) ZW on E2 330 µF. It is the op amps&#x27; V−, so they can handle signals below COM.
+
+**HEATER (red) · TR1, R3, RH, D3, LED, R9.** 24 V end → heater RH → triac TR1 (MT2 → MT1) → **R3 0.33 Ω** → COM. Every ampere of the heater goes through R3, the shunt that burnt on the real board. R9 + LED + D3 across the heater, from its 24 V end to MT2 (as traced on the board, 2026-12-10: D3&#x27;s cathode on MT2), light the &quot;heater on&quot; lamp while the triac conducts, in the half-cycles when the 24 V end is positive.
+
+**GATE DRIVE (purple) · R20, T1, R19.** R20 200 Ω from VCC drives the triac&#x27;s gate **all the time** into the triac&#x27;s junction gate: the heater is **on by default**. T1 (S9013) shorts the gate to COM when the 555&#x27;s output (through R19) turns it on: the heater is **off** while the 555&#x27;s output is high. On the real board T1 came off with its base–collector junction shorted and its base–emitter junction open (2026-12-01): what that does is under Results, &quot;T1 shorted&quot;.
+
+**BRIDGE · heater resistance (orange, three boxes) · IC1A, R4, R6, W2, R5 / R14, R7, R8, R11.** IC1A&#x27;s + input gets about 1/87 of the 24 V winding (R11 into R8, R7, R14); its − input gets the shunt&#x27;s voltage through R4 15 kΩ, with a gain of (W2 + R6) / R4 ≈ 14 (W2 is 15 kΩ on the board; the thread&#x27;s 75 kΩ gave 18). Its output is &quot;winding voltage − heater current&quot;, which is **zero when the heater is about 26.6 Ω** and grows on either side: with the heater on, peaks of 5.7 V at 3 Ω (clipped at VCC, which sags then), 6.9 V at 12 Ω, 4.2 V at 15 Ω, 0.1 V at 27 Ω, 2.3 V at 42 Ω. So it measures the heater&#x27;s resistance, i.e. its temperature, while the heater is on.
+
+**PEAK HOLD (magenta, two boxes) · D4, E3, R10.** D4 keeps the bridge&#x27;s positive peaks on E3 22 µF, about 0.5 V below them; R10 530 kΩ lets it down slowly (τ ≈ 12 s). Below 26.6 Ω the held peak falls as the heater warms: 6.1 V at 9 Ω, 6.0 V at 12 Ω, about 5.1–5.3 V from 15 Ω on (5.0 V at 3 Ω, where VCC sags and clips the bridge). With no current in the shunt (heater cut, or no iron) the bridge&#x27;s peak is about 6 V, which charges E3 back up.
+
+**SET POINT (blue) · R15, W1, R12.** The knob between R15 1.5 kΩ (to VCC) and R12 2 kΩ (to COM) gives 0.44–0.67 × VCC: about 3.1 V to 4.7 V here, following VCC.
+
+**COMPARATOR (blue) · IC1B, R16.** IC1B compares the held peak (+) with the knob (−). Held peak above the knob: output high, nothing happens, the heater stays on. Below: output low, through R16 into the 555&#x27;s trigger (C1 filters it).
+
+**OFF TIMER · 555 (yellow) · IC2, E4, R18, C1, C2.** A monostable with its timing capacitor E4 47 µF between VCC and pins 6/7, R18 15 kΩ across it: once triggered, its output stays high for about 1.1 × R18 × E4 = **0.78 s** (0.86 s simulated). C2 holds the control pin (CV) steady; without it (pin 5 to COM) the 555 cannot time.
+
+## One heating cycle, step by step
+
+1. **Cold iron (RH 3 Ω).** The triac is on (R20). 5.3 A flows; the heater takes 84 W and **R3 9.2 W**, three times its rating. That is normal only for the few seconds the heater needs to warm up.
+2. **Warming up.** RH rises, the current falls, the bridge&#x27;s peak falls towards the knob&#x27;s voltage.
+3. **Set temperature reached.** The held peak drops below the knob: IC1B triggers the 555, T1 shorts the gate, the heater is off for 0.86 s. While it is off there is no current in R3, the bridge sees only the winding voltage, its peak charges E3 back up and the heater comes back on.
+4. **Regulating.** The heater is cut in bursts, as often as needed to hold it: the LED blinks. At 18 Ω with the knob at mid travel the heater is off 16 % of the time.
+
+## Results [SIMULATED]
+
+All from the run of 2026-12-03 (W2 = 15 kΩ), on the circuit with SimulIDE&#x27;s own parts instead of the stand-ins of 2026-12-01: the transformer as measured, T1 as the S9013H with its Ratings check, the triac&#x27;s junction gate (see &quot;Model limits&quot;). The run of 2026-12-01 (ideal transformer, stand-ins) is in brackets where it differs.
+
+**Warm-up** (knob at mid travel, each RH settled 6 s, then averaged 4 s; `zd919_scenarios.py warmup`):
+
+| RH | Heater current | Heater power | R3 power | Held peak E3 | Knob | Heater cut |
+|---|---|---|---|---|---|---|
+| 3 Ω (cold) | 5.28 A [6.93 A] | 84 W [144 W] | **9.2 W** [15.8 W] | 5.00 V | 2.94 V | 0 % |
+| 6 Ω | 3.29 A | 65 W | **3.6 W** | 5.83 V | 3.44 V | 0 % |
+| 9 Ω | 2.39 A | 51 W | 1.9 W | 6.14 V | 3.67 V | 0 % |
+| 12 Ω (48 W) | 1.88 A | 42 W | 1.2 W | 6.02 V | 3.80 V | 0 % |
+| 15 Ω | 1.40 A | 29 W | 0.65 W | 5.09 V | 3.93 V | 16 % |
+| 18 Ω | 1.19 A | 25 W | 0.46 W | 5.16 V | 3.98 V | 16 % [20 %] |
+| 21 Ω | 1.03 A | 22 W | 0.35 W | 5.24 V | 4.01 V | 16 % |
+| 27 Ω | 0.82 A | 18 W | 0.22 W | 5.34 V | 4.06 V | 16 % |
+
+The knob&#x27;s voltage follows VCC, which sags while the cold heater draws from the shared winding (2.94 V at 3 Ω, 3.98 V at 18 Ω). With the thread&#x27;s 75 kΩ (run of 2026-11-29) the held peak was 7.1 V at 12 Ω and the first cut came at 18 Ω.
+
+**What the knob sets** (RH stepped by 1 Ω from 12 Ω until the heater is cut; `zd919_scenarios.py knob`):
+
+| W1 dial | Knob voltage at the first cut | Starts cutting at | Heater off from then on |
+|---|---|---|---|
+| 0 % | 4.71 V | RH 14 Ω (coolest) | 21 % |
+| 50 % | 3.94 V | RH 15 Ω [16 Ω] | 21 % |
+| 100 % | 3.17 V | RH 18 Ω (hottest) [16 Ω] | 9 % |
+
+A higher knob voltage stops the heating at a lower resistance. With the thread&#x27;s 75 kΩ (run of 2026-11-29) the knob covered 15 Ω (0 %) to 27 Ω (100 %).
+
+**Faults** (`zd919_scenarios.py faults`):
+
+| Case | Heater current | R3 power | What happens |
+|---|---|---|---|
+| Heater shorted (0.1 Ω) | **12.31 A** [33.58 A] | **49.9 W** [309 W] | the short pulls the windings down: VCC falls to 2.6 V and the 555 never fires, so **the heater is never cut**; R3 **burns open at 9.65 s** [1.3 s]. While R3 is whole the shunt reaches 6.3 V at most and T1 carries under 1 mA [15.5 A with the ideal transformer&#x27;s 15 V across R3] |
+| Heater stuck cold (3 Ω) | 5.28 A [6.93 A] | **9.2 W** [15.8 W] | the 555 never fires: the triac stays on and R3 runs at 3.1 × its rating: HOT (heat 2.67 × after 68 s), but under the model&#x27;s burn-open threshold of 4 × [it burnt open at 50 s with the ideal transformer] |
+| No iron (CZ2 open) | 0 | 0 | the held peak sits at 6.0 V, the heater &quot;stays on&quot; with nothing to heat: no damage in the model |
+| Supplies | | | VEE −7.31 V (zener); VCC +5.3 V (heater cold) to +7.4 V (42 Ω) [−7.23 V; +6.9 V] |
+
+This is why R3 burnt: anything that keeps the heater&#x27;s resistance low with the triac on (a shorted or cracked element, a short in the cable, an iron of another type) leaves R3 carrying several amperes continuously; and a short also takes the controller&#x27;s supply away, so the station cannot even cut it.
+
+**T1&#x27;s current in the shorted-iron fault.** T1 is the S9013 that switches the heater off; its one current rating is IC 500 mA (its sheet, p. 1). Two triggers watch its collector at every solved step, and with its Ratings check T1 shows PEAK (above 2 × 500 mA) itself. The `faults` scenario:
+
+| Case | The most into T1&#x27;s collector | The most into its base | *T1 over its current rating* | *T1 conducting* |
+|---|---|---|---|---|
+| Heater shorted, R3 kept whole for the reading | 1 mA | 0.47 mA | 0 | 1 |
+| Heater shorted, R3 burns open at 9.65 s | **17.8 A (3560 % of the rating)**, emitter to collector, at the instant R3 opens | 0.75 mA | 1 | 2 |
+| No iron | 0 mA | 0.00 mA | 0 | 1 |
+| Heater stuck cold, 68 s (R3 does not burn) | 0 mA | 0.11 mA | 0 | 1 |
+
+Once R3 has burnt open, the heater current, which lost its way through R3, comes back through the triac&#x27;s gate and T1 for the rest of that half-cycle: T1 is off, no current goes through its base, and it conducts emitter to collector. That is the real T1&#x27;s death reproduced: such a surge is what leaves an emitter–base junction open and a base–collector one fused, which is how T1 came off the board (`../specs/SPEC.md` §4.3, §4.4).
+
+**What each new part adds** (`zd919_burnout.py`, heater shorted, from the instant R3 opens; each variant takes one part back to what it was before 2026-12-03, for its run only):
+
+| Model | Through T1, emitter to collector | Triac&#x27;s gate | Shunt node | T1&#x27;s state, rating trigger |
+|---|---|---|---|---|
+| the circuit as saved | **17.8 A at the instant, 10 A after 0.1 ms, 6.4 A after 1.7 ms**, back to 0 at the end of the half-cycle | 17.9 A (GATE OVER) | −27 V | **PEAK, 1 hit** |
+| the triac&#x27;s old gate (`Gate=Resistor`, 100 Ω) | 5.0 A for a few µs, then about 0.25 A | 5.1 A | −516 V | PEAK, 1 hit |
+| T1 with its Ratings check off (no breakdown) | 0.17 A for 2 µs, then 7 mA | 4.1 A | −780 V | no hit |
+| the transformer without winding resistance | 68 A (R3 burns open after 1.2 s) | 68 A | +93 V | PEAK, 2 hits |
+
+The size is the model&#x27;s: SimulIDE&#x27;s junction gate and T1&#x27;s breakdown voltages are simple models, so read it as of the order of ten amperes through a 500 mA transistor. Without T1&#x27;s breakdown path the shunt node flies to −780 V instead: T1&#x27;s junctions are what clamps it. [The stand-in circuit of 2026-12-01, with a heater of 2 Ω on the ideal transformer: 9.7 A.]
+
+**T1 shorted** (`zd919_scenarios.py t1short`): T1 as it came off the board, base to collector shorted and base to emitter open. The script draws the short as a red wire, for the run only. Knob at mid travel:
+
+| T1, heater | Heater current | Heater power | R3 power | 555 output high | Gate node, mean / lowest |
+|---|---|---|---|---|---|
+| sound, 12 Ω | 1.88 A | 42.2 W | 1.16 W | 0 % | 0.80 V / **−0.07 V** |
+| sound, 18 Ω | 1.19 A | 25.3 W | 0.46 W | 16 % | 0.68 V / **0.12 V** |
+| B–C short, B–E sound (3, 12, 18 Ω alike) | **0 A** [did not converge] | 0 W | 0 W | 0 % | 0.70 V / **0.69 V** |
+| B–C short, B–E open: as found, 3 Ω | 5.28 A | 83.6 W | 9.17 W | 0 % | 0.77 V / **−1.67 V** |
+| B–C short, B–E open: as found, 12 Ω | 1.88 A | 42.2 W | 1.16 W | 0 % | 0.80 V / **−0.07 V** |
+| B–C short, B–E open: as found, 18 Ω | 1.31 A | 31.0 W | 0.57 W | 89 % | 0.80 V / **0.19 V** |
+| all three short (12, 18 Ω alike) | 0.00 A | 0 W | 0 W | 0 % | 0.00 V / 0.00 V |
+
+A sound T1 pulls the gate node to 0.12 V while the 555&#x27;s output is high, and the heater current stops with it (`zd919_controller_t1short.png`, top: drawn on 2026-12-01). With the base shorted to the collector and a sound base–emitter junction, T1 clamps the gate node at 0.69 V: the junction gate passes less than its 10 mA trigger current there, so **the heater is never switched on** (a real BT136, VGT 0.7–1.5 V, would be starved the same way or marginally). With that junction gone too (T1 as it was found), T1 cannot pull the gate down: at 18 Ω the 555&#x27;s output is high 89 % of the time, the gate node never drops below 0.19 V, and the heater is never cut (31.0 W at 18 Ω against 25.3 W with a sound T1; bottom of the picture). A cold heater in that state loads R3 as in the &quot;stuck cold&quot; case above.
+
+## Bench-supply test (SPEC §6.4.2) [SIMULATED, 2026-12-11]
+
+The control chain on the bench supply, before the heater loop sees power: the transformer off CZ1, the Racal-Dana 9232Q&#x27;s output 1 at 9 V on VCC (E1&#x27;s +), its − on COM, E2&#x27;s − pad (VEE) linked to COM, so the op amps run on one rail. The added parts, all drawn in free space beside the rails they join. They are **not fitted** (greyed, Disabled) in the mains scenario and fitted in the bench one, so only S_PEAK and S_PSU2 are clicked during the test; PSU1 and the link need no switch (2026-12-11, the user&#x27;s idea):
+
+| Part | What | Where |
+|---|---|---|
+| PSU1 | output 1, 9 V (its 100 mA current limit is not modelled) | between the VCC and COM lines, right of the reference rails |
+| PSU2 + S_PSU2 | output 2, 0.5 V, floating: + on COM (the ground symbol), − on the shunt node (R3&#x27;s top, MT1) | below the shunt line |
+| LINK | the wire link from VEE to COM (a 1 mΩ resistor) | beside E2 and the zener |
+| R47K + S_PEAK | 47 kΩ from VCC to the peak node (IC1&#x27;s pin 5) | beside PSU1; its lead joins the peak net at IC1B&#x27;s + input |
+
+Readings with the knob as saved (W1 sets 5.0 V):
+
+| Check | 555 output | gate node | IC1A output | peak (E3) | PSU1 | SPEC expected [INFERRED] |
+|---|---|---|---|---|---|---|
+| 1 at rest | 7.70 V (high) | 0.12 V | 0.00 V | 0.00 V | 47 mA | 555 high 7–8 V, gate 0.1–0.3 V, about 60 mA |
+| 2 S_PEAK closed | falls within 0.9 s, then 0 V | 0.83 V | 0.00 V | rises to 8.0 V | 44 mA | 555 low after at most one 0.8 s pulse, gate 1–3 V |
+| 3 S_PEAK opened | high again after 5.7 s | 0.12 V | | decays to 5.0 V | | after some seconds |
+| 4 S_PSU2 closed | 0 V (released) | 0.32 V | 7.12 V | 6.71 V | | IC1A about +7 V; 1.51 A through R3 (PSU2 1.55 A) |
+| 4 S_PSU2 opened | high again after about 3 s | | | | | both fall back |
+
+Two differences from the expectations of SPEC §6.4.2, both understood:
+- **The gate node rises to 0.83 V, not 1–3 V.** With T1 released, R20&#x27;s 44 mA flows into the triac&#x27;s gate, and the gate junction to MT1 (on COM through R3) holds the node one diode drop up. A real BT136 does the same (VGT 0.7–1.5 V on its sheet): 1–3 V was an over-estimate. In check 4 MT1 sits at −0.5 V, so the node is 0.5 V lower.
+- **PSU1 draws 47 mA, not about 60 mA.** R20 alone takes 44 mA; the model&#x27;s 555 and LM358 draw less than real ones (SimulIDE&#x27;s 555: 0.6 mA). The bench reading should be somewhat higher.
+- PSU2 draws 1.55 A at 0.5 V (R3 0.33 Ω and the wiring): just under the 1.6 A limit SPEC suggests for output 2; set it to 2 A on the bench.
+
+## Model limits
+
+- The transformer has the measured winding resistances (66 Ω primary, 0.3 + 0.4 Ω secondary) and its turns from the voltages without load, but no core losses or saturation; its magnetising inductance (for about 30 mA without load) is [INFERRED], not measured.
+- The heater is a fixed resistor per case, not a thermal model: with RH fixed the loop is a slow relaxation set by E3 and R10, not the real heat-up and cool-down. Read the knob table as &quot;where it starts cutting&quot;, not as temperatures.
+- R3&#x27;s heat is one thermal stage with τ = 35 s from its rating and burning at 4 × its rating [INFERRED]: the burn times are an order of magnitude, not a prediction, and a part held at 3.1 × (the stuck-cold case) is not burnt by the model, though a real one would not stand it for long. A real resistor also drifts before it opens.
+- SimulIDE&#x27;s triac, 555 and op amps are simple models; the LM358&#x27;s output swing and the 555&#x27;s output level are idealised. **The triac&#x27;s gate is SimulIDE&#x27;s junction gate** (`Gate=Junction`): 1 Ω and two diodes in anti-parallel to MT1, 0.7 V at 10 mA [INFERRED from a BT136&#x27;s VGT 0.7–1.5 V]; it triggers on 10 mA into the gate and ignores the quadrant. Its Ratings check shows SURGE / GATE OVER / OVER / OVERVOLT against a BT136-600&#x27;s ratings.
+- **T1 is SimulIDE&#x27;s S9013H** (gain 170, rank H, derived from the 2N4401 for the SS9013 sheet) with its Ratings check: it breaks down at 1.2 × VCEO = 24 V and 1.4 × VEBO = 7 V [INFERRED: a rating is the guaranteed minimum], and shows PEAK / OVER / OVERVOLT.
+- With T1 dead (its base-emitter junction open) the model stopped converging at the moment R3 burns open (2026-12-01, before the stand-ins): the burn run with a cold heater is in the faults scenario only, with a sound T1. Not tried again since.
+
+## Layout
+
+The bench-supply test (2026-12-11) was added to the user&#x27;s layout as it stood (with the user&#x27;s reference rails), in `zd919_controller.bench_edit.cli`: new parts in free space, wired to existing wires; the existing parts and wires were not touched (netlist compared: only the new parts&#x27; connections differ). The skill&#x27;s full re-route over the user&#x27;s placement left 50 nets unrouted (parts off the 8 px grid after hand moves), so it was not used. 3 crossings added by the 47 kΩ lead (COM, W1–R12, the SET wire); it also crosses W1&#x27;s value label. Left from before: Connector-188 and Connector-323 run on top of each other along the peak line for 180 px (W-REDUNDANT).
+
+
+Placement by the user in the GUI (2026-11-29/30, several tidy passes), parts on the 8 px grid; the stage boxes (Graphical rectangles with a title) are drawing aids only. The first draft&#x27;s plan is `zd919_controller.plan`, a re-route over the user&#x27;s placement `zd919_controller.relayout.plan`. 32 wire crossings are left; D1, D2, E2, E3, E4 and ZW are drawn with the + the other way than in the maker&#x27;s drawing (same connections, polarity correct).
+
+## create-circuit skill
+
+- Version: 1.44.1 (commit 913447e)
+- Circuit: zd919_controller.sim1
+
+### Limitations found while building it
+
+- round --base re-routes every wire: unusable on a hand-placed layout with parts off the 8 px grid: [#927](https://github.com/jeroenwk/create-circuit/issues/927)
+- A part label containing a dot cannot be a netlist member: [#928](https://github.com/jeroenwk/create-circuit/issues/928); fixed in the skill&#x27;s 1.45.0: the netlist&#x27;s VCCREF, COMREF and VEEREF carry the drawn labels (`&quot;label&quot;`), and fidelity matches without relabelling the rails
+</description>
+
+
+<item itemtype="Transformer" CircId="Transformer-1" mainComp="false" Show_id="true" Show_Val="false" Pos="-992,96" rotation="0" hflip="1" vflip="1" label="T" idLabPos="-2.5,-15" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" CoupCoeff="0.9999" BaseInd="0.5 mH" Primary="230" Secondary="12.2,14.8" PrimaryRes="66" SecondaryRes="0.3,0.4" CurrentScale="0 A" />
+
+<item itemtype="Triac" CircId="Triac-2" mainComp="false" Show_id="true" Show_Val="false" Pos="-896,184" rotation="90" hflip="-1" vflip="-1" label="TR1" idLabPos="-6.49425,-30" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" Gate="Junction" GateRes="1 Ω" TrigCurr="10 mA" HoldCurr="8.2 mA" Ratings="true" Show_State="true" />
+
+<item itemtype="BJT" CircId="BJT-3" mainComp="false" Show_id="true" Show_Val="false" Pos="-792,48" rotation="0" hflip="-1" vflip="-1" label="T1" idLabPos="20,-5" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" Model="S9013H" PNP="false" Gain="170.1" Vcrit="0.685617 V" IS="5.625e-14 A" VA="90.7 V" BVceo="0 V" BVebo="0 V" Ratings="true" Show_State="true" Cje="24.07 pF" Vje="0.75 V" Mje="0.3641" Cjc="11.01 pF" Vjc="0.75 V" Mjc="0.3763" />
+
+<item itemtype="Lm555" CircId="Lm555-4" mainComp="false" Show_id="true" Show_Val="false" Pos="-628,-120" rotation="0" hflip="1" vflip="1" label="IC2" idLabPos="9.5,-14" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" CMOS="false" Show_State="true" />
+
+<item itemtype="opAmp" CircId="opAmp-5" mainComp="false" Show_id="true" Show_Val="false" Pos="-552,64" rotation="0" hflip="-1" vflip="-1" label="IC1B" idLabPos="-8,-31" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" Gain="100000" Out_Imped="1e-09 Ω" I_Max="0 mA" Show_State="true" SlewRate="0 V/µs" Ib="0 nA" Ios="0 nA" Vos="0 mV" GBW="0 Hz" Power_Pins="true" Switch_Pins="true" Volt_Pos="5 V" Volt_Neg="0 V" />
+
+<item itemtype="Potentiometer" CircId="Potentiometer-6" mainComp="false" ShowProp="Resistance" Show_id="true" Show_Val="true" Pos="-400,32" rotation="0" hflip="1" vflip="1" label="W1" idLabPos="21,-10" labelrot="0" valLabPos="37,-10" valLabRot="0" labelAuto="true" Resistance="1 kΩ" Value_Ohm="500 Ω" Slider="false" Scale="1" />
+
+<item itemtype="opAmp" CircId="opAmp-7" mainComp="false" Show_id="true" Show_Val="false" Pos="20,88" rotation="0" hflip="-1" vflip="1" label="IC1A" idLabPos="-8.5,-31" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" Gain="100000" Out_Imped="1e-09 Ω" I_Max="0 mA" Show_State="true" SlewRate="0 V/µs" Ib="0 nA" Ios="0 nA" Vos="0 mV" GBW="0 Hz" Power_Pins="true" Switch_Pins="false" Volt_Pos="5 V" Volt_Neg="0 V" />
+
+<item itemtype="elCapacitor" CircId="elCapacitor-8" mainComp="false" ShowProp="Capacitance" Show_id="true" Show_Val="true" Pos="-540,-144" rotation="90" hflip="1" vflip="1" label="E4" idLabPos="-18,13" labelrot="0" valLabPos="-3,13" valLabRot="0" labelAuto="true" Capacitance="47 µF" Resistance="1 µΩ" InitVolt="0 V" MaxVolt="0 V" ChargeScale="0 V" LogCharge="false" ReaStep="0 ns" />
+
+<item itemtype="Diode" CircId="Diode-9" mainComp="false" ShowProp="Model" Show_id="true" Show_Val="true" Pos="-896,-236" rotation="90" hflip="1" vflip="1" label="D1" idLabPos="-21.5,12" labelrot="0" valLabPos="-7.5,12" valLabRot="0" labelAuto="true" Model="1N4007" Show_State="false" Threshold="0.718503 V" MaxCurrent="1 A" SurgeCurrent="30 A" Resistance="0.0341512 Ω" BrkDownV="1000 V" SatCurrent="7.02767 nA" EmCoef="1.80803" Cj0="0 pF" Vj="0.7 V" Mj="0.33" />
+
+<item itemtype="Diode" CircId="Diode-10" mainComp="false" ShowProp="Model" Show_id="true" Show_Val="true" Pos="-804,-272" rotation="0" hflip="-1" vflip="-1" label="D2" idLabPos="-22.5,12" labelrot="0" valLabPos="-6.5,12" valLabRot="0" labelAuto="true" Model="1N4007" Show_State="false" Threshold="0.718503 V" MaxCurrent="1 A" SurgeCurrent="30 A" Resistance="0.0341512 Ω" BrkDownV="1000 V" SatCurrent="7.02767 nA" EmCoef="1.80803" Cj0="0 pF" Vj="0.7 V" Mj="0.33" />
+
+<item itemtype="elCapacitor" CircId="elCapacitor-11" mainComp="false" ShowProp="Capacitance" Show_id="true" Show_Val="true" Pos="-896,-88" rotation="90" hflip="1" vflip="1" label="E1" idLabPos="-20,13" labelrot="0" valLabPos="-7,13" valLabRot="0" labelAuto="true" Capacitance="330 µF" Resistance="1 µΩ" InitVolt="0 V" MaxVolt="0 V" ChargeScale="0 V" LogCharge="false" ReaStep="0 ns" />
+
+<item itemtype="Resistor" CircId="Resistor-12" mainComp="false" ShowProp="Resistance" Show_id="true" Show_Val="true" Pos="-516,-120" rotation="90" hflip="-1" vflip="-1" label="R18" idLabPos="-19.5,8.5" labelrot="0" valLabPos="-1.5,8.5" valLabRot="0" labelAuto="true" Resistance="15 kΩ" Cp="0 pF" />
+
+<item itemtype="Capacitor" CircId="Capacitor-13" mainComp="false" ShowProp="Capacitance" Show_id="true" Show_Val="true" Pos="-580,-64" rotation="90" hflip="-1" vflip="-1" label="C2" idLabPos="-20.5,12" labelrot="0" valLabPos="-4.5,12" valLabRot="0" labelAuto="true" Capacitance="100 nF" Resistance="1 µΩ" InitVolt="0 V" MaxVolt="0 V" ChargeScale="0 V" LogCharge="false" ReaStep="0 ns" />
+
+<item itemtype="Resistor" CircId="Resistor-16" mainComp="false" ShowProp="Resistance" Show_id="true" Show_Val="true" Pos="-896,-184" rotation="90" hflip="1" vflip="1" label="R1" idLabPos="-14.5,8.5" labelrot="0" valLabPos="-1.5,8.5" valLabRot="0" labelAuto="true" Resistance="51 Ω" Cp="0 pF" />
+
+<item itemtype="Resistor" CircId="Resistor-17" mainComp="false" ShowProp="Resistance" Show_id="true" Show_Val="true" Pos="-716,-272" rotation="0" hflip="1" vflip="1" label="R2" idLabPos="-19,8.5" labelrot="0" valLabPos="-4,8.5" valLabRot="0" labelAuto="true" Resistance="300 Ω" Cp="0 pF" />
+
+<item itemtype="Resistor" CircId="Resistor-18" mainComp="false" ShowProp="Resistance" Show_id="true" Show_Val="true" Pos="-896,72" rotation="90" hflip="1" vflip="1" label="R3" idLabPos="-22.5,8.5" labelrot="0" valLabPos="-7.5,8.5" valLabRot="0" labelAuto="true" Resistance="330 mΩ" Cp="0 pF" Power="3 W" Overheat="true" />
+
+<item itemtype="Resistor" CircId="Resistor-19" mainComp="false" ShowProp="Resistance" Show_id="true" Show_Val="true" Pos="-744,8" rotation="90" hflip="1" vflip="1" label="R19" idLabPos="-19.5,8.5" labelrot="0" valLabPos="-1.5,8.5" valLabRot="0" labelAuto="true" Resistance="10 kΩ" Cp="0 pF" />
+
+<item itemtype="Capacitor" CircId="Capacitor-20" mainComp="false" ShowProp="Capacitance" Show_id="true" Show_Val="true" Pos="-648,16" rotation="90" hflip="1" vflip="1" label="C1" idLabPos="-19.5,12" labelrot="0" valLabPos="-5.5,12" valLabRot="0" labelAuto="true" Capacitance="100 nF" Resistance="1 µΩ" InitVolt="0 V" MaxVolt="0 V" ChargeScale="0 V" LogCharge="false" ReaStep="0 ns" />
+
+<item itemtype="elCapacitor" CircId="elCapacitor-21" mainComp="false" ShowProp="Capacitance" Show_id="true" Show_Val="true" Pos="-184,12" rotation="-90" hflip="-1" vflip="-1" label="E2" idLabPos="-21,13" labelrot="0" valLabPos="-6,13" valLabRot="0" labelAuto="true" Capacitance="330 µF" Resistance="1 µΩ" InitVolt="0 V" MaxVolt="0 V" ChargeScale="0 V" LogCharge="false" ReaStep="0 ns" />
+
+<item itemtype="Resistor" CircId="Resistor-22" mainComp="false" ShowProp="Resistance" Show_id="true" Show_Val="true" Pos="-280,28" rotation="-90" hflip="1" vflip="1" label="R10" idLabPos="-23,8.5" labelrot="0" valLabPos="-5,8.5" valLabRot="0" labelAuto="true" Resistance="530 kΩ" Cp="0 pF" />
+
+<item itemtype="elCapacitor" CircId="elCapacitor-23" mainComp="false" ShowProp="Capacitance" Show_id="true" Show_Val="true" Pos="-240,20" rotation="-90" hflip="1" vflip="1" label="E3" idLabPos="-18,13" labelrot="0" valLabPos="-3,13" valLabRot="0" labelAuto="true" Capacitance="22 µF" Resistance="1 µΩ" InitVolt="0 V" MaxVolt="0 V" ChargeScale="0 V" LogCharge="false" ReaStep="0 ns" />
+
+<item itemtype="Zener" CircId="Zener-24" mainComp="false" ShowProp="Model" Show_id="true" Show_Val="true" Pos="-152,4" rotation="-90" hflip="1" vflip="1" label="ZW" idLabPos="-34.5,12" labelrot="0" valLabPos="-16.5,12" valLabRot="0" labelAuto="true" Show_State="true" Model="Zener Default" Threshold="0.76 V" MaxCurrent="1 A" SurgeCurrent="0 A" Resistance="0.05 Ω" BrkDownV="7.33 V" SatCurrent="15.2306 nA" EmCoef="2" Cj0="0 pF" Vj="0.7 V" Mj="0.33" />
+
+<item itemtype="Resistor" CircId="Resistor-25" mainComp="false" ShowProp="Resistance" Show_id="true" Show_Val="true" Pos="116,16" rotation="-90" hflip="-1" vflip="-1" label="R14" idLabPos="-22.5,8.5" labelrot="0" valLabPos="-3.5,8.5" valLabRot="0" labelAuto="true" Resistance="130 kΩ" Cp="0 pF" />
+
+<item itemtype="Resistor" CircId="Resistor-27" mainComp="false" ShowProp="Resistance" Show_id="true" Show_Val="true" Pos="-456,32" rotation="0" hflip="1" vflip="1" label="R15" idLabPos="-20.5,8.5" labelrot="0" valLabPos="-2.5,8.5" valLabRot="0" labelAuto="true" Resistance="1.5 kΩ" Cp="0 pF" />
+
+<item itemtype="Resistor" CircId="Resistor-28" mainComp="false" ShowProp="Resistance" Show_id="true" Show_Val="true" Pos="-328,32" rotation="0" hflip="-1" vflip="-1" label="R12" idLabPos="-18,8.5" labelrot="0" valLabPos="0,8.5" valLabRot="0" labelAuto="true" Resistance="2 kΩ" Cp="0 pF" />
+
+<item itemtype="Resistor" CircId="Resistor-29" mainComp="false" ShowProp="Resistance" Show_id="true" Show_Val="true" Pos="-620,64" rotation="0" hflip="1" vflip="1" label="R16" idLabPos="-20,8.5" labelrot="0" valLabPos="-2,8.5" valLabRot="0" labelAuto="true" Resistance="5.1 kΩ" Cp="0 pF" />
+
+<item itemtype="Diode" CircId="Diode-30" mainComp="false" ShowProp="Model" Show_id="true" Show_Val="true" Pos="-208,88" rotation="0" hflip="-1" vflip="-1" label="D4" idLabPos="-22.5,12" labelrot="0" valLabPos="-6.5,12" valLabRot="0" labelAuto="true" Model="1N4007" Show_State="false" Threshold="0.718503 V" MaxCurrent="1 A" SurgeCurrent="30 A" Resistance="0.0341512 Ω" BrkDownV="1000 V" SatCurrent="7.02767 nA" EmCoef="1.80803" Cj0="0 pF" Vj="0.7 V" Mj="0.33" />
+
+<item itemtype="Resistor" CircId="Resistor-31" mainComp="false" ShowProp="Resistance" Show_id="true" Show_Val="true" Pos="-40,88" rotation="0" hflip="1" vflip="1" label="R5" idLabPos="-19,8.5" labelrot="0" valLabPos="-4,8.5" valLabRot="0" labelAuto="true" Resistance="1.2 kΩ" Cp="0 pF" />
+
+<item itemtype="WaveGen" CircId="WaveGen-32" mainComp="false" Show_id="true" Show_Val="false" Pos="-1088,116" rotation="0" hflip="1" vflip="1" label="WG" idLabPos="-5.5,-22" labelrot="0" valLabPos="-16,8" valLabRot="0" labelAuto="true" Out="true" Running="true" Wave_Type="Sine" Freq="50 Hz" Phase="0 _º" Steps="1000 _Steps" Duty="50 _%" Always_On="true" Bipolar="true" Floating="true" Semi_Ampli="325 V" Mid_Volt="0 V" Out_Imped="0 Ω" />
+
+<item itemtype="Resistor" CircId="Resistor-33" mainComp="false" ShowProp="Resistance" Show_id="true" Show_Val="true" Pos="-864,-60" rotation="90" hflip="-1" vflip="1" label="R20" idLabPos="-21.5,8.5" labelrot="0" valLabPos="-1.5,8.5" valLabRot="0" labelAuto="true" Resistance="200 Ω" Cp="0 pF" />
+
+<item itemtype="Resistor" CircId="Resistor-34" mainComp="false" ShowProp="Resistance" Show_id="true" Show_Val="true" Pos="-108,156" rotation="90" hflip="1" vflip="1" label="W2" idLabPos="-19.5,8.5" labelrot="0" valLabPos="-1.5,8.5" valLabRot="0" labelAuto="true" Resistance="15 kΩ" Cp="0 pF" />
+
+<item itemtype="Resistor" CircId="Resistor-35" mainComp="false" ShowProp="Resistance" Show_id="true" Show_Val="true" Pos="116,140" rotation="90" hflip="1" vflip="1" label="R7" idLabPos="-20,8.5" labelrot="0" valLabPos="-5,8.5" valLabRot="0" labelAuto="true" Resistance="3.3 kΩ" Cp="0 pF" />
+
+<item itemtype="Diode" CircId="Diode-36" mainComp="false" ShowProp="Model" Show_id="true" Show_Val="true" Pos="-896,232" rotation="90" hflip="-1" vflip="-1" label="D3" idLabPos="-22.5,12" labelrot="0" valLabPos="-6.5,12" valLabRot="0" labelAuto="true" Model="1N4007" Show_State="false" Threshold="0.718503 V" MaxCurrent="1 A" SurgeCurrent="30 A" Resistance="0.0341512 Ω" BrkDownV="1000 V" SatCurrent="7.02767 nA" EmCoef="1.80803" Cj0="0 pF" Vj="0.7 V" Mj="0.33" />
+
+<item itemtype="Resistor" CircId="Resistor-37" mainComp="false" ShowProp="Resistance" Show_id="true" Show_Val="true" Pos="-108,220" rotation="270" hflip="1" vflip="1" label="R6" idLabPos="-21.5,8.5" labelrot="0" valLabPos="-6.5,8.5" valLabRot="0" labelAuto="true" Resistance="200 kΩ" Cp="0 pF" />
+
+<item itemtype="Resistor" CircId="Resistor-38" mainComp="false" ShowProp="Resistance" Show_id="true" Show_Val="true" Pos="148,320" rotation="90" hflip="-1" vflip="-1" label="R11" idLabPos="-21.5,8.5" labelrot="0" valLabPos="-4.5,8.5" valLabRot="0" labelAuto="true" Resistance="100 kΩ" Cp="0 pF" />
+
+<item itemtype="Resistor" CircId="Resistor-39" mainComp="false" ShowProp="Resistance" Show_id="true" Show_Val="true" Pos="-832,280" rotation="90" hflip="1" vflip="1" label="RH" idLabPos="-16.5,8.5" labelrot="0" valLabPos="-0.5,8.5" valLabRot="0" labelAuto="true" Resistance="18 Ω" Cp="0 pF" />
+
+<item itemtype="Resistor" CircId="Resistor-40" mainComp="false" ShowProp="Resistance" Show_id="true" Show_Val="true" Pos="-336,264" rotation="0" hflip="1" vflip="1" label="R4" idLabPos="-18,8.5" labelrot="0" valLabPos="-3,8.5" valLabRot="0" labelAuto="true" Resistance="15 kΩ" Cp="0 pF" />
+
+<item itemtype="Led" CircId="Led-41" mainComp="false" Show_id="true" Show_Val="false" Pos="-896,280" rotation="90" hflip="-1" vflip="-1" label="LED" idLabPos="-7.5,-24" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" Color="Red" Grounded="false" Show_State="false" Threshold="1.8 V" MaxCurrent="30 mA" PeakCurrent="0 mA" Resistance="0.6 Ω" Cj0="0 pF" Vj="0.7 V" Mj="0.33" />
+
+<item itemtype="Resistor" CircId="Resistor-42" mainComp="false" ShowProp="Resistance" Show_id="true" Show_Val="true" Pos="-896,352" rotation="90" hflip="-1" vflip="-1" label="R9" idLabPos="-16.5,8.5" labelrot="0" valLabPos="-1.5,8.5" valLabRot="0" labelAuto="true" Resistance="5 kΩ" Cp="0 pF" />
+
+<item itemtype="Ground" CircId="Ground-43" mainComp="false" Show_id="false" Show_Val="false" Pos="-1024,76" rotation="0" hflip="1" vflip="1" label="G6" idLabPos="-16,8" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" />
+
+<item itemtype="Oscope" CircId="Oscope-81" mainComp="false" Show_id="false" Show_Val="false" Pos="408,-216" rotation="0" hflip="1" vflip="1" label="SC" idLabPos="-90,-100" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" Basic_X="135 _px" Basic_Y="135 _px" BufferSize="600000" connectGnd="true" InputImped="1e+09 Ω" TimDiv="200000000000" TimPos="0,0,0,0," VolDiv="1,5,2,2," Tunnels=",,,," Trigger="1" Filter="0.1 V" AutoSC="4" Tracks="1" HideCh="false,false,false,false," VolPos="0,0,0,0," TrigAuto="true" TrigLevel="0 V" />
+
+<item itemtype="Resistor" CircId="Resistor-26" mainComp="false" ShowProp="Resistance" Show_id="true" Show_Val="true" Pos="180,20" rotation="90" hflip="-1" vflip="-1" label="R8" idLabPos="-19,8.5" labelrot="0" valLabPos="-4,8.5" valLabRot="0" labelAuto="true" Resistance="1.2 kΩ" Cp="0 pF" />
+
+<item itemtype="Rectangle" CircId="Rectangle-900" mainComp="false" Locked="true" Show_id="false" Show_Val="false" Pos="-1039,107" rotation="0" hflip="1" vflip="1" label="Rectangle-900" idLabPos="-16,-24" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" H_size="146 _px" V_size="94 _px" Border="2 _px" Border_Style="Dot" Z_Value="-1" Color="#ebebeb" Border_Color="#ebebeb" Opacity="0.1" />
+
+<item itemtype="TextComponent" CircId="TextComponent-950" mainComp="false" Locked="true" Show_id="false" Show_Val="false" Pos="-1109,38" rotation="0" hflip="1" vflip="1" label="TextComponent-950" idLabPos="-16,-24" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="false" Margin="0 _px" Border="0 _px" Border_Style="Solid" Color="none" Border_Color="#000000" Opacity="1" Font="Inter" Font_Color="#929292" Font_Size="10 _px" Fixed_Width="false" Text="MAINS · 230 V : 11 / 24 V" />
+
+<item itemtype="Rectangle" CircId="Rectangle-901" mainComp="false" Locked="true" Show_id="false" Show_Val="false" Pos="-903,-167" rotation="0" hflip="1" vflip="1" label="Rectangle-901" idLabPos="-16,-24" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" H_size="54 _px" V_size="222 _px" Border="2 _px" Border_Style="Dot" Z_Value="-1" Color="#00f900" Border_Color="#ebebeb" Opacity="0.1" />
+
+<item itemtype="TextComponent" CircId="TextComponent-951" mainComp="false" Locked="true" Show_id="false" Show_Val="false" Pos="-927,-300" rotation="0" hflip="1" vflip="1" label="TextComponent-951" idLabPos="-16,-24" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="false" Margin="0 _px" Border="0 _px" Border_Style="Solid" Color="none" Border_Color="#000000" Opacity="1" Font="Inter" Font_Color="#929292" Font_Size="10 _px" Fixed_Width="false" Text="VCC" />
+
+<item itemtype="Rectangle" CircId="Rectangle-902" mainComp="false" Locked="true" Show_id="false" Show_Val="false" Pos="-762,-274" rotation="0" hflip="1" vflip="1" label="Rectangle-902" idLabPos="-16,-24" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" H_size="152 _px" V_size="64 _px" Border="2 _px" Border_Style="Dot" Z_Value="-1" Color="#00f900" Border_Color="#ebebeb" Opacity="0.1" />
+
+<item itemtype="Rectangle" CircId="Rectangle-903" mainComp="false" Locked="true" Show_id="false" Show_Val="false" Pos="-170.5,4" rotation="0" hflip="1" vflip="1" label="Rectangle-903" idLabPos="-16,-24" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" H_size="83 _px" V_size="92 _px" Border="2 _px" Border_Style="Dot" Z_Value="-1" Color="#00f900" Border_Color="#ebebeb" Opacity="0.1" />
+
+<item itemtype="TextComponent" CircId="TextComponent-953" mainComp="false" Locked="true" Show_id="false" Show_Val="false" Pos="-209,-64" rotation="0" hflip="1" vflip="1" label="TextComponent-953" idLabPos="-16,-24" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="false" Margin="0 _px" Border="0 _px" Border_Style="Solid" Color="none" Border_Color="#000000" Opacity="1" Font="Inter" Font_Color="#929292" Font_Size="10 _px" Fixed_Width="false" Text="VEE" />
+
+<item itemtype="Rectangle" CircId="Rectangle-904" mainComp="false" Locked="true" Show_id="false" Show_Val="false" Pos="-908,122.5" rotation="0" hflip="1" vflip="1" label="Rectangle-904" idLabPos="-16,-24" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" H_size="60 _px" V_size="165 _px" Border="2 _px" Border_Style="Dot" Z_Value="-1" Color="#ff7e79" Border_Color="#ebebeb" Opacity="0.1" />
+
+<item itemtype="TextComponent" CircId="TextComponent-954" mainComp="false" Locked="true" Show_id="false" Show_Val="false" Pos="-935,18" rotation="0" hflip="1" vflip="1" label="TextComponent-954" idLabPos="-16,-24" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="false" Margin="0 _px" Border="0 _px" Border_Style="Solid" Color="none" Border_Color="#000000" Opacity="1" Font="Inter" Font_Color="#929292" Font_Size="10 _px" Fixed_Width="false" Text="HEATER" />
+
+<item itemtype="Rectangle" CircId="Rectangle-905" mainComp="false" Locked="true" Show_id="false" Show_Val="false" Pos="-876.5,293.5" rotation="0" hflip="1" vflip="1" label="Rectangle-905" idLabPos="-16,-24" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" H_size="123 _px" V_size="177 _px" Border="2 _px" Border_Style="Dot" Z_Value="-1" Color="#ff7e79" Border_Color="#ebebeb" Opacity="0.1" />
+
+<item itemtype="Rectangle" CircId="Rectangle-906" mainComp="false" Locked="true" Show_id="false" Show_Val="false" Pos="-801.5,-9" rotation="0" hflip="1" vflip="1" label="Rectangle-906" idLabPos="-16,-24" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" H_size="141 _px" V_size="170 _px" Border="2 _px" Border_Style="Dot" Z_Value="-1" Color="#d783ff" Border_Color="#ebebeb" Opacity="0.1" />
+
+<item itemtype="TextComponent" CircId="TextComponent-956" mainComp="false" Locked="true" Show_id="false" Show_Val="false" Pos="-869,-116" rotation="0" hflip="1" vflip="1" label="TextComponent-956" idLabPos="-16,-24" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="false" Margin="0 _px" Border="0 _px" Border_Style="Solid" Color="none" Border_Color="#000000" Opacity="1" Font="Inter" Font_Color="#929292" Font_Size="10 _px" Fixed_Width="false" Text="GATE DRIVE" />
+
+<item itemtype="Rectangle" CircId="Rectangle-907" mainComp="false" Locked="true" Show_id="false" Show_Val="false" Pos="-584.5,-65" rotation="0" hflip="1" vflip="1" label="Rectangle-907" idLabPos="-16,-24" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" H_size="195 _px" V_size="218 _px" Border="2 _px" Border_Style="Dot" Z_Value="-1" Color="#fffc79" Border_Color="#ebebeb" Opacity="0.1" />
+
+<item itemtype="TextComponent" CircId="TextComponent-957" mainComp="false" Locked="true" Show_id="false" Show_Val="false" Pos="-679,-196" rotation="0" hflip="1" vflip="1" label="TextComponent-957" idLabPos="-16,-24" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="false" Margin="0 _px" Border="0 _px" Border_Style="Solid" Color="none" Border_Color="#000000" Opacity="1" Font="Inter" Font_Color="#929292" Font_Size="10 _px" Fixed_Width="false" Text="OFF TIMER · 555" />
+
+<item itemtype="Rectangle" CircId="Rectangle-908" mainComp="false" Locked="true" Show_id="false" Show_Val="false" Pos="-392,30" rotation="0" hflip="1" vflip="1" label="Rectangle-908" idLabPos="-16,-24" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" H_size="188 _px" V_size="56 _px" Border="2 _px" Border_Style="Dot" Z_Value="-1" Color="#76d6ff" Border_Color="#ebebeb" Opacity="0.1" />
+
+<item itemtype="TextComponent" CircId="TextComponent-958" mainComp="false" Locked="true" Show_id="false" Show_Val="false" Pos="-483,-20" rotation="0" hflip="1" vflip="1" label="TextComponent-958" idLabPos="-16,-24" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="false" Margin="0 _px" Border="0 _px" Border_Style="Solid" Color="none" Border_Color="#000000" Opacity="1" Font="Inter" Font_Color="#929292" Font_Size="10 _px" Fixed_Width="false" Text="SET POINT" />
+
+<item itemtype="Rectangle" CircId="Rectangle-909" mainComp="false" Locked="true" Show_id="false" Show_Val="false" Pos="-584,77" rotation="0" hflip="1" vflip="1" label="Rectangle-909" idLabPos="-16,-24" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" H_size="136 _px" V_size="62 _px" Border="2 _px" Border_Style="Dot" Z_Value="-1" Color="#76d6ff" Border_Color="#ebebeb" Opacity="0.1" />
+
+<item itemtype="TextComponent" CircId="TextComponent-959" mainComp="false" Locked="true" Show_id="false" Show_Val="false" Pos="-649,112" rotation="0" hflip="1" vflip="1" label="TextComponent-959" idLabPos="-16,-24" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="false" Margin="0 _px" Border="0 _px" Border_Style="Solid" Color="none" Border_Color="#000000" Opacity="1" Font="Inter" Font_Color="#929292" Font_Size="10 _px" Fixed_Width="false" Text="COMPARATOR" />
+
+<item itemtype="Rectangle" CircId="Rectangle-910" mainComp="false" Locked="true" Show_id="false" Show_Val="false" Pos="-255.5,24" rotation="0" hflip="1" vflip="1" label="Rectangle-910" idLabPos="-16,-24" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" H_size="81 _px" V_size="68 _px" Border="2 _px" Border_Style="Dot" Z_Value="-1" Color="#ff40ff" Border_Color="#ebebeb" Opacity="0.1" />
+
+<item itemtype="TextComponent" CircId="TextComponent-960" mainComp="false" Locked="true" Show_id="false" Show_Val="false" Pos="-293,-32" rotation="0" hflip="1" vflip="1" label="TextComponent-960" idLabPos="-16,-24" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="false" Margin="0 _px" Border="0 _px" Border_Style="Solid" Color="none" Border_Color="#000000" Opacity="1" Font="Inter" Font_Color="#929292" Font_Size="10 _px" Fixed_Width="false" Text="PEAK HOLD" />
+
+<item itemtype="Rectangle" CircId="Rectangle-911" mainComp="false" Locked="true" Show_id="false" Show_Val="false" Pos="-209,83" rotation="0" hflip="1" vflip="1" label="Rectangle-911" idLabPos="-16,-24" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" H_size="66 _px" V_size="50 _px" Border="2 _px" Border_Style="Dot" Z_Value="-1" Color="#ff40ff" Border_Color="#ebebeb" Opacity="0.1" />
+
+<item itemtype="Rectangle" CircId="Rectangle-912" mainComp="false" Locked="true" Show_id="false" Show_Val="false" Pos="41.5,117.5" rotation="0" hflip="1" vflip="1" label="Rectangle-912" idLabPos="-16,-24" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" H_size="339 _px" V_size="271 _px" Border="2 _px" Border_Style="Dot" Z_Value="-1" Color="#ff9300" Border_Color="#ebebeb" Opacity="0.1" />
+
+<item itemtype="TextComponent" CircId="TextComponent-962" mainComp="false" Locked="true" Show_id="false" Show_Val="false" Pos="-125,-40" rotation="0" hflip="1" vflip="1" label="TextComponent-962" idLabPos="-16,-24" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="false" Margin="0 _px" Border="0 _px" Border_Style="Solid" Color="none" Border_Color="#000000" Opacity="1" Font="Inter" Font_Color="#929292" Font_Size="10 _px" Fixed_Width="false" Text="BRIDGE · heater resistance" />
+
+<item itemtype="Rectangle" CircId="Rectangle-913" mainComp="false" Locked="true" Show_id="false" Show_Val="false" Pos="-336,271.5" rotation="0" hflip="1" vflip="1" label="Rectangle-913" idLabPos="-16,-24" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" H_size="60 _px" V_size="47 _px" Border="2 _px" Border_Style="Dot" Z_Value="-1" Color="#ff9300" Border_Color="#ebebeb" Opacity="0.1" />
+
+<item itemtype="Rectangle" CircId="Rectangle-914" mainComp="false" Locked="true" Show_id="false" Show_Val="false" Pos="155.5,321.5" rotation="0" hflip="1" vflip="1" label="Rectangle-914" idLabPos="-16,-24" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" H_size="47 _px" V_size="65 _px" Border="2 _px" Border_Style="Dot" Z_Value="-1" Color="#ff9300" Border_Color="#ebebeb" Opacity="0.1" />
+
+<item itemtype="Rail" CircId="Rail-968" mainComp="false" Show_id="true" Show_Val="false" Pos="-444,-160" rotation="90" hflip="1" vflip="1" label="VCC" idLabPos="-5,-10" labelrot="-90" valLabPos="-12,6" valLabRot="-90" labelAuto="true" Voltage="0 V" Reference="true" />
+
+<item itemtype="Rail" CircId="Rail-970" mainComp="false" Show_id="true" Show_Val="false" Pos="-444,-68" rotation="90" hflip="1" vflip="1" label="COM" idLabPos="-5,-10" labelrot="-90" valLabPos="-12,6" valLabRot="-90" labelAuto="true" Voltage="0 V" Reference="true" />
+
+<item itemtype="Rail" CircId="Rail-972" mainComp="false" Show_id="true" Show_Val="false" Pos="-444,-300" rotation="90" hflip="1" vflip="1" label="VEE −7.5 V" idLabPos="-5,-10" labelrot="-90" valLabPos="-12,6" valLabRot="-90" labelAuto="true" Voltage="0 V" Reference="true" />
+
+<item itemtype="Battery" CircId="Battery-975" mainComp="false" ShowProp="Voltage" Disabled="true" Show_id="true" Show_Val="true" Pos="-400,-56" rotation="90" hflip="1" vflip="1" label="PSU1" idLabPos="-28,-18" labelrot="0" valLabPos="-6,-18" valLabRot="0" labelAuto="false" Voltage="9 V" Resistance="1 mΩ" />
+
+<item itemtype="Resistor" CircId="Resistor-976" mainComp="false" ShowProp="Resistance" Disabled="true" Show_id="true" Show_Val="true" Pos="-352,-104" rotation="90" hflip="1" vflip="1" label="R47K" idLabPos="-23.5,8.5" labelrot="0" valLabPos="1.5,8.5" valLabRot="0" labelAuto="true" Resistance="47 kΩ" Cp="0 pF" />
+
+<item itemtype="Switch" CircId="Switch-977" mainComp="false" Disabled="true" Show_id="true" Show_Val="false" Pos="-352,-64" rotation="90" hflip="1" vflip="1" label="S_PEAK" idLabPos="-15,-22" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" Norm_Close="false" DT="false" Poles="1" Bounce_Time="0 ms" Transit_Time="0 ms" Bounces="5" Toggled="false" />
+
+<item itemtype="Switch" CircId="Switch-979" mainComp="false" Disabled="true" Show_id="true" Show_Val="false" Pos="-560,184" rotation="90" hflip="1" vflip="1" label="S_PSU2" idLabPos="-15,-22" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" Norm_Close="false" DT="false" Poles="1" Bounce_Time="0 ms" Transit_Time="0 ms" Bounces="5" Toggled="false" />
+
+<item itemtype="Battery" CircId="Battery-980" mainComp="false" ShowProp="Voltage" Disabled="true" Show_id="true" Show_Val="true" Pos="-560,232" rotation="270" hflip="-1" vflip="1" label="PSU2" idLabPos="-23,14" labelrot="0" valLabPos="3,14" valLabRot="0" labelAuto="true" Voltage="0.5 V" Resistance="1 mΩ" />
+
+<item itemtype="Ground" CircId="Ground-981" mainComp="false" Disabled="true" Show_id="false" Show_Val="false" Pos="-560,280" rotation="0" hflip="1" vflip="1" label="G20" idLabPos="-16,8" labelrot="0" valLabPos="-16,20" valLabRot="0" labelAuto="true" />
+
+<item itemtype="Resistor" CircId="Resistor-990" mainComp="false" ShowProp="Resistance" Disabled="true" Show_id="true" Show_Val="true" Pos="-48,8" rotation="0" hflip="1" vflip="1" label="LINK" idLabPos="-21,8.5" labelrot="0" valLabPos="2,8.5" valLabRot="0" labelAuto="true" Resistance="1 mΩ" Cp="0 pF" />
+
+<item itemtype="Node" CircId="Node-51" mainComp="false" Pos="-108,88" />
+
+<item itemtype="Node" CircId="Node-60" mainComp="false" Pos="-900,400" />
+
+<item itemtype="Node" CircId="Node-62" mainComp="false" Pos="-896,-272" />
+
+<item itemtype="Node" CircId="Node-63" mainComp="false" Pos="-540,-176" />
+
+<item itemtype="Node" CircId="Node-64" mainComp="false" Pos="-572,-176" />
+
+<item itemtype="Node" CircId="Node-65" mainComp="false" Pos="-516,-176" />
+
+<item itemtype="Node" CircId="Node-66" mainComp="false" Pos="-492,32" />
+
+<item itemtype="Node" CircId="Node-67" mainComp="false" Pos="-660,-176" />
+
+<item itemtype="Node" CircId="Node-68" mainComp="false" Pos="-896,-144" />
+
+<item itemtype="Node" CircId="Node-69" mainComp="false" Pos="-896,-116" />
+
+<item itemtype="Node" CircId="Node-70" mainComp="false" Pos="-492,-128" />
+
+<item itemtype="Node" CircId="Node-74" mainComp="false" Pos="-896,208" />
+
+<item itemtype="Node" CircId="Node-75" mainComp="false" Pos="-896,144" />
+
+<item itemtype="Node" CircId="Node-76" mainComp="false" Pos="-208,264" />
+
+<item itemtype="Node" CircId="Node-78" mainComp="false" Pos="-556,-96" />
+
+<item itemtype="Node" CircId="Node-79" mainComp="false" Pos="-544,-96" />
+
+<item itemtype="Node" CircId="Node-83" mainComp="false" Pos="-800,144" />
+
+<item itemtype="Node" CircId="Node-85" mainComp="false" Pos="-744,-96" />
+
+<item itemtype="Node" CircId="Node-107" mainComp="false" Pos="-460,88" />
+
+<item itemtype="Node" CircId="Node-108" mainComp="false" Pos="-240,88" />
+
+<item itemtype="Node" CircId="Node-112" mainComp="false" Pos="-152,44" />
+
+<item itemtype="Node" CircId="Node-119" mainComp="false" Pos="-972,-32" />
+
+<item itemtype="Node" CircId="Node-120" mainComp="false" Pos="-896,-32" />
+
+<item itemtype="Node" CircId="Node-121" mainComp="false" Pos="-908,-32" />
+
+<item itemtype="Node" CircId="Node-122" mainComp="false" Pos="-280,-32" />
+
+<item itemtype="Node" CircId="Node-123" mainComp="false" Pos="-240,-32" />
+
+<item itemtype="Node" CircId="Node-124" mainComp="false" Pos="-184,-32" />
+
+<item itemtype="Node" CircId="Node-125" mainComp="false" Pos="-580,-32" />
+
+<item itemtype="Node" CircId="Node-126" mainComp="false" Pos="-720,-32" />
+
+<item itemtype="Node" CircId="Node-127" mainComp="false" Pos="-648,64" />
+
+<item itemtype="Node" CircId="Node-128" mainComp="false" Pos="-648,-32" />
+
+<item itemtype="Node" CircId="Node-129" mainComp="false" Pos="-800,-32" />
+
+<item itemtype="Node" CircId="Node-130" mainComp="false" Pos="-152,-32" />
+
+<item itemtype="Node" CircId="Node-131" mainComp="false" Pos="116,-32" />
+
+<item itemtype="Node" CircId="Node-133" mainComp="false" Pos="-832,400" />
+
+<item itemtype="Node" CircId="Node-134" mainComp="false" Pos="148,264" />
+
+<item itemtype="Node" CircId="Node-135" mainComp="false" Pos="-300,-32" />
+
+<item itemtype="Node" CircId="Node-80" mainComp="false" Pos="116,80" />
+
+<item itemtype="Node" CircId="Node-137" mainComp="false" Pos="-164,124" />
+
+<item itemtype="Node" CircId="Node-138" mainComp="false" Pos="-164,44" />
+
+<item itemtype="Node" CircId="Node-139" mainComp="false" Pos="-400,56" />
+
+<item itemtype="Node" CircId="Node-140" mainComp="false" Pos="-260,88" />
+
+<item itemtype="Node" CircId="Node-966" mainComp="false" Pos="-864,88" />
+
+<item itemtype="Node" CircId="Node-969" mainComp="false" Pos="-444,-128" />
+
+<item itemtype="Node" CircId="Node-971" mainComp="false" Pos="-444,-32" />
+
+<item itemtype="Node" CircId="Node-973" mainComp="false" Pos="-444,-272" />
+
+<item itemtype="Node" CircId="Node-983" mainComp="false" Pos="-400,-32" />
+
+<item itemtype="Node" CircId="Node-984" mainComp="false" Pos="-352,-128" />
+
+<item itemtype="Node" CircId="Node-985" mainComp="false" Pos="-460,72" />
+
+<item itemtype="Node" CircId="Node-988" mainComp="false" Pos="-560,144" />
+
+<item itemtype="Node" CircId="Node-989" mainComp="false" Pos="-400,-128" />
+
+<item itemtype="Node" CircId="Node-991" mainComp="false" Pos="-80,8" />
+
+<item itemtype="Node" CircId="Node-992" mainComp="false" Pos="-32,-32" />
+
+<item itemtype="Connector" uid="Connector-2" startpinid="Resistor-34-lPin" endpinid="Node-51-1" pointList="-108,140,-108,88" />
+
+<item itemtype="Connector" uid="Connector-3" startpinid="Resistor-31-lPin" endpinid="Node-51-0" pointList="-56,88,-108,88" />
+
+<item itemtype="Connector" uid="Connector-4" startpinid="Node-51-2" endpinid="Diode-30-lPin" pointList="-108,88,-192,88" />
+
+<item itemtype="Connector" uid="Connector-31" startpinid="WaveGen-32-gndnod" endpinid="Transformer-1-P01Pin" pointList="-1072,120,-1056,120,-1056,144,-1008,144" />
+
+<item itemtype="Connector" uid="Connector-32" startpinid="Led-41-rPin" endpinid="Diode-36-lPin" pointList="-896,264,-896,248" />
+
+<item itemtype="Connector" uid="Connector-33" startpinid="Resistor-42-rPin" endpinid="Led-41-lPin" pointList="-896,336,-896,296" />
+
+<item itemtype="Connector" uid="Connector-34" startpinid="Resistor-27-rPin" endpinid="Potentiometer-6-PinA" pointList="-440,32,-416,32" />
+
+<item itemtype="Connector" uid="Connector-42" startpinid="Resistor-34-rPin" endpinid="Resistor-37-rPin" pointList="-108,172,-108,204" />
+
+<item itemtype="Connector" uid="Connector-47" startpinid="Transformer-1-S02Pin" endpinid="Node-60-1" pointList="-976,144,-928,144,-928,400,-900,400" />
+
+<item itemtype="Connector" uid="Connector-48" startpinid="Resistor-42-lPin" endpinid="Node-60-0" pointList="-896,368,-896,400,-900,400" />
+
+<item itemtype="Connector" uid="Connector-50" startpinid="Resistor-29-rPin" endpinid="opAmp-5-output" pointList="-604,64,-576,64" />
+
+<item itemtype="Connector" uid="Connector-57" startpinid="Transformer-1-S01Pin" endpinid="Node-62-1" pointList="-976,120,-960,120,-960,-272,-896,-272" />
+
+<item itemtype="Connector" uid="Connector-58" startpinid="Diode-10-rPin" endpinid="Node-62-0" pointList="-820,-272,-896,-272" />
+
+<item itemtype="Connector" uid="Connector-59" startpinid="Node-62-2" endpinid="Diode-9-lPin" pointList="-896,-272,-896,-252" />
+
+<item itemtype="Connector" uid="Connector-63" startpinid="Node-63-2" endpinid="elCapacitor-8-lPin" pointList="-540,-176,-540,-160" />
+
+<item itemtype="Connector" uid="Connector-65" startpinid="Lm555-4-ePin7" endpinid="Node-64-0" pointList="-588,-112,-572,-112,-572,-176" />
+
+<item itemtype="Connector" uid="Connector-66" startpinid="Node-64-2" endpinid="Node-63-1" pointList="-572,-176,-540,-176" />
+
+<item itemtype="Connector" uid="Connector-68" startpinid="Resistor-12-rPin" endpinid="Node-65-0" pointList="-516,-136,-516,-176" />
+
+<item itemtype="Connector" uid="Connector-69" startpinid="Node-65-2" endpinid="Node-63-0" pointList="-516,-176,-540,-176" />
+
+<item itemtype="Connector" uid="Connector-70" startpinid="Resistor-27-lPin" endpinid="Node-66-1" pointList="-472,32,-492,32" />
+
+<item itemtype="Connector" uid="Connector-71" startpinid="opAmp-5-powerPos" endpinid="Node-66-0" pointList="-552,48,-552,32,-492,32" />
+
+<item itemtype="Connector" uid="Connector-74" startpinid="Lm555-4-ePin3" endpinid="Node-67-0" pointList="-636,-88,-660,-88,-660,-176" />
+
+<item itemtype="Connector" uid="Connector-75" startpinid="Node-67-2" endpinid="Node-64-1" pointList="-660,-176,-572,-176" />
+
+<item itemtype="Connector" uid="Connector-77" startpinid="Resistor-16-rPin" endpinid="Node-68-0" pointList="-896,-168,-896,-144" />
+
+<item itemtype="Connector" uid="Connector-78" startpinid="Node-68-2" endpinid="Node-67-1" pointList="-896,-144,-660,-144,-660,-176" />
+
+<item itemtype="Connector" uid="Connector-79" startpinid="elCapacitor-11-lPin" endpinid="Node-69-1" pointList="-896,-104,-896,-116" />
+
+<item itemtype="Connector" uid="Connector-80" startpinid="Resistor-33-lPin" endpinid="Node-69-0" pointList="-864,-76,-864,-116,-896,-116" />
+
+<item itemtype="Connector" uid="Connector-81" startpinid="Node-69-2" endpinid="Node-68-1" pointList="-896,-116,-896,-144" />
+
+<item itemtype="Connector" uid="Connector-83" startpinid="Node-66-2" endpinid="Node-70-0" pointList="-492,32,-492,-128" />
+
+<item itemtype="Connector" uid="Connector-84" startpinid="Node-70-2" endpinid="Node-65-1" pointList="-492,-128,-492,-176,-516,-176" />
+
+<item itemtype="Connector" uid="Connector-95" startpinid="Resistor-19-rPin" endpinid="BJT-3-base" pointList="-744,24,-744,48,-776,48" />
+
+<item itemtype="Connector" uid="Connector-96" startpinid="Resistor-17-lPin" endpinid="Diode-10-lPin" pointList="-732,-272,-788,-272" />
+
+<item itemtype="Connector" uid="Connector-98" startpinid="Resistor-39-lPin" endpinid="Node-74-1" pointList="-832,264,-832,208,-896,208" />
+
+<item itemtype="Connector" uid="Connector-99" startpinid="Triac-2-lPin" endpinid="Node-74-0" pointList="-896,200,-896,208" />
+
+<item itemtype="Connector" uid="Connector-100" startpinid="Node-74-2" endpinid="Diode-36-rPin" pointList="-896,208,-896,216" />
+
+<item itemtype="Connector" uid="Connector-102" startpinid="Resistor-28-rPin" endpinid="Potentiometer-6-PinB" pointList="-344,32,-384,32" />
+
+<item itemtype="Connector" uid="Connector-103" startpinid="Resistor-16-lPin" endpinid="Diode-9-rPin" pointList="-896,-200,-896,-220" />
+
+<item itemtype="Connector" uid="Connector-106" startpinid="Resistor-18-rPin" endpinid="Node-75-0" pointList="-896,88,-896,144" />
+
+<item itemtype="Connector" uid="Connector-107" startpinid="Node-75-2" endpinid="Triac-2-rPin" pointList="-896,144,-896,168" />
+
+<item itemtype="Connector" uid="Connector-108" startpinid="Capacitor-13-rPin" endpinid="Lm555-4-ePin4" pointList="-580,-80,-580,-88,-588,-88" />
+
+<item itemtype="Connector" uid="Connector-110" startpinid="Resistor-40-rPin" endpinid="Node-76-1" pointList="-320,264,-208,264" />
+
+<item itemtype="Connector" uid="Connector-111" startpinid="Resistor-37-lPin" endpinid="Node-76-0" pointList="-108,236,-108,264,-208,264" />
+
+<item itemtype="Connector" uid="Connector-112" startpinid="Node-76-2" endpinid="opAmp-7-inputInv" pointList="-208,264,44,264,44,96" />
+
+<item itemtype="Connector" uid="Connector-113" startpinid="Resistor-31-rPin" endpinid="opAmp-7-output" pointList="-24,88,-4,88" />
+
+<item itemtype="Connector" uid="Connector-119" startpinid="Lm555-4-ePin5" endpinid="Node-78-1" pointList="-588,-96,-556,-96" />
+
+<item itemtype="Connector" uid="Connector-121" startpinid="Node-78-2" endpinid="Lm555-4-ePin6" pointList="-556,-96,-556,-104,-588,-104" />
+
+<item itemtype="Connector" uid="Connector-122" startpinid="elCapacitor-8-rPin" endpinid="Node-79-1" pointList="-540,-128,-540,-96,-544,-96" />
+
+<item itemtype="Connector" uid="Connector-123" startpinid="Resistor-12-lPin" endpinid="Node-79-0" pointList="-516,-104,-516,-96,-544,-96" />
+
+<item itemtype="Connector" uid="Connector-124" startpinid="Node-79-2" endpinid="Node-78-0" pointList="-544,-96,-556,-96" />
+
+<item itemtype="Connector" uid="Connector-129" startpinid="WaveGen-32-outnod" endpinid="Transformer-1-P00Pin" pointList="-1072,112,-1024,112,-1024,96,-1008,96" />
+
+<item itemtype="Connector" uid="Connector-130" startpinid="Oscope-81-Pin0" endpinid="Node-83-1" pointList="320,-264,304,-264,304,296,-800,296,-800,144" />
+
+<item itemtype="Connector" uid="Connector-132" startpinid="Node-83-2" endpinid="Node-75-1" pointList="-800,144,-896,144" />
+
+<item itemtype="Connector" uid="Connector-133" startpinid="Oscope-81-Pin1" endpinid="Node-85-1" pointList="320,-232,288,-232,288,-240,-744,-240,-744,-96" />
+
+<item itemtype="Connector" uid="Connector-134" startpinid="Resistor-19-lPin" endpinid="Node-85-0" pointList="-744,-8,-744,-96" />
+
+<item itemtype="Connector" uid="Connector-135" startpinid="Node-85-2" endpinid="Lm555-4-ePin2" pointList="-744,-96,-636,-96" />
+
+<item itemtype="Connector" uid="Connector-188" startpinid="Resistor-22-lPin" endpinid="Node-107-1" pointList="-280,44,-280,88,-460,88" />
+
+<item itemtype="Connector" uid="Connector-191" startpinid="elCapacitor-23-lPin" endpinid="Node-108-1" pointList="-240,36,-240,88" />
+
+<item itemtype="Connector" uid="Connector-193" startpinid="Node-108-2" endpinid="Diode-30-rPin" pointList="-240,88,-224,88" />
+
+<item itemtype="Connector" uid="Connector-209" startpinid="Zener-24-lPin" endpinid="Node-112-0" pointList="-152,20,-152,44" />
+
+<item itemtype="Connector" uid="Connector-246" startpinid="Transformer-1-S00Pin" endpinid="Node-119-1" pointList="-976,96,-976,-32,-972,-32" />
+
+<item itemtype="Connector" uid="Connector-247" startpinid="Ground-43-Gnd" endpinid="Node-119-0" pointList="-1024,60,-1024,-32,-972,-32" />
+
+<item itemtype="Connector" uid="Connector-249" startpinid="elCapacitor-11-rPin" endpinid="Node-120-1" pointList="-896,-72,-896,-32" />
+
+<item itemtype="Connector" uid="Connector-252" startpinid="Resistor-18-lPin" endpinid="Node-121-1" pointList="-896,56,-896,-32,-908,-32" />
+
+<item itemtype="Connector" uid="Connector-253" startpinid="Node-119-2" endpinid="Node-121-0" pointList="-972,-32,-908,-32" />
+
+<item itemtype="Connector" uid="Connector-254" startpinid="Node-121-2" endpinid="Node-120-0" pointList="-908,-32,-896,-32" />
+
+<item itemtype="Connector" uid="Connector-255" startpinid="Resistor-22-rPin" endpinid="Node-122-1" pointList="-280,12,-280,-32" />
+
+<item itemtype="Connector" uid="Connector-258" startpinid="elCapacitor-23-rPin" endpinid="Node-123-1" pointList="-240,4,-240,-32" />
+
+<item itemtype="Connector" uid="Connector-259" startpinid="Node-122-2" endpinid="Node-123-0" pointList="-280,-32,-240,-32" />
+
+<item itemtype="Connector" uid="Connector-261" startpinid="elCapacitor-21-lPin" endpinid="Node-124-1" pointList="-184,-4,-184,-32" />
+
+<item itemtype="Connector" uid="Connector-262" startpinid="Node-123-2" endpinid="Node-124-0" pointList="-240,-32,-184,-32" />
+
+<item itemtype="Connector" uid="Connector-264" startpinid="Capacitor-13-lPin" endpinid="Node-125-1" pointList="-580,-48,-580,-32" />
+
+<item itemtype="Connector" uid="Connector-267" startpinid="Lm555-4-ePin0" endpinid="Node-126-1" pointList="-636,-112,-720,-112,-720,-32" />
+
+<item itemtype="Connector" uid="Connector-271" startpinid="Capacitor-20-rPin" endpinid="Node-127-1" pointList="-648,32,-648,64" />
+
+<item itemtype="Connector" uid="Connector-272" startpinid="Resistor-29-lPin" endpinid="Node-127-0" pointList="-636,64,-648,64" />
+
+<item itemtype="Connector" uid="Connector-273" startpinid="Node-127-2" endpinid="Lm555-4-ePin1" pointList="-648,64,-688,64,-688,-104,-636,-104" />
+
+<item itemtype="Connector" uid="Connector-274" startpinid="Capacitor-20-lPin" endpinid="Node-128-1" pointList="-648,0,-648,-32" />
+
+<item itemtype="Connector" uid="Connector-275" startpinid="Node-126-2" endpinid="Node-128-0" pointList="-720,-32,-648,-32" />
+
+<item itemtype="Connector" uid="Connector-276" startpinid="Node-128-2" endpinid="Node-125-0" pointList="-648,-32,-580,-32" />
+
+<item itemtype="Connector" uid="Connector-277" startpinid="BJT-3-emiter" endpinid="Node-129-1" pointList="-800,32,-800,-32" />
+
+<item itemtype="Connector" uid="Connector-278" startpinid="Node-120-2" endpinid="Node-129-0" pointList="-896,-32,-800,-32" />
+
+<item itemtype="Connector" uid="Connector-279" startpinid="Node-129-2" endpinid="Node-126-0" pointList="-800,-32,-720,-32" />
+
+<item itemtype="Connector" uid="Connector-281" startpinid="Node-124-2" endpinid="Node-130-0" pointList="-184,-32,-152,-32" />
+
+<item itemtype="Connector" uid="Connector-282" startpinid="Node-130-2" endpinid="Zener-24-rPin" pointList="-152,-32,-152,-12" />
+
+<item itemtype="Connector" uid="Connector-285" startpinid="Node-131-1" endpinid="Resistor-26-rPin" pointList="116,-32,180,-32,180,4" />
+
+<item itemtype="Connector" uid="Connector-287" startpinid="Node-131-2" endpinid="Resistor-25-lPin" pointList="116,-32,116,0" />
+
+<item itemtype="Connector" uid="Connector-294" startpinid="Node-133-1" endpinid="Resistor-38-lPin" pointList="-832,400,148,400,148,336" />
+
+<item itemtype="Connector" uid="Connector-295" startpinid="Node-60-2" endpinid="Node-133-0" pointList="-900,400,-832,400" />
+
+<item itemtype="Connector" uid="Connector-296" startpinid="Node-133-2" endpinid="Resistor-39-rPin" pointList="-832,400,-832,296" />
+
+<item itemtype="Connector" uid="Connector-297" startpinid="Resistor-26-lPin" endpinid="Node-134-1" pointList="180,36,180,264,148,264" />
+
+<item itemtype="Connector" uid="Connector-298" startpinid="Resistor-35-rPin" endpinid="Node-134-0" pointList="116,156,116,264,148,264" />
+
+<item itemtype="Connector" uid="Connector-299" startpinid="Node-134-2" endpinid="Resistor-38-rPin" pointList="148,264,148,304" />
+
+<item itemtype="Connector" uid="Connector-300" startpinid="Resistor-28-lPin" endpinid="Node-135-1" pointList="-312,32,-300,32,-300,-32" />
+
+<item itemtype="Connector" uid="Connector-302" startpinid="Node-135-2" endpinid="Node-122-0" pointList="-300,-32,-280,-32" />
+
+<item itemtype="Connector" uid="Connector-128" startpinid="Node-80-2" endpinid="Resistor-25-rPin" pointList="116,80,116,32" />
+
+<item itemtype="Connector" uid="Connector-127" startpinid="Resistor-35-lPin" endpinid="Node-80-0" pointList="116,124,116,80" />
+
+<item itemtype="Connector" uid="Connector-126" startpinid="opAmp-7-inputNinv" endpinid="Node-80-1" pointList="44,80,116,80" />
+
+<item itemtype="Connector" uid="Connector-312" startpinid="Node-137-1" endpinid="Node-138-1" pointList="-164,124,-164,44" />
+
+<item itemtype="Connector" uid="Connector-313" startpinid="opAmp-5-powerNeg" endpinid="Node-137-0" pointList="-552,80,-552,124,-164,124" />
+
+<item itemtype="Connector" uid="Connector-314" startpinid="Node-137-2" endpinid="opAmp-7-powerNeg" pointList="-164,124,20,124,20,104" />
+
+<item itemtype="Connector" uid="Connector-315" startpinid="Node-112-1" endpinid="Node-138-0" pointList="-152,44,-164,44" />
+
+<item itemtype="Connector" uid="Connector-316" startpinid="Node-138-2" endpinid="elCapacitor-21-rPin" pointList="-164,44,-184,44,-184,28" />
+
+<item itemtype="Connector" uid="Connector-318" startpinid="Oscope-81-Pin3" endpinid="Node-139-1" pointList="320,-168,244,-168,244,56,-400,56" />
+
+<item itemtype="Connector" uid="Connector-319" startpinid="Potentiometer-6-PinM" endpinid="Node-139-0" pointList="-400,48,-400,56" />
+
+<item itemtype="Connector" uid="Connector-320" startpinid="Node-139-2" endpinid="opAmp-5-inputInv" pointList="-400,56,-528,56" />
+
+<item itemtype="Connector" uid="Connector-322" startpinid="Oscope-81-Pin2" endpinid="Node-140-1" pointList="320,-200,-260,-200,-260,88" />
+
+<item itemtype="Connector" uid="Connector-323" startpinid="Node-107-2" endpinid="Node-140-0" pointList="-460,88,-260,88" />
+
+<item itemtype="Connector" uid="Connector-324" startpinid="Node-140-2" endpinid="Node-108-0" pointList="-260,88,-240,88" />
+
+<item itemtype="Connector" uid="Connector-336" startpinid="Node-966-1" endpinid="Triac-2-gPin" pointList="-864,88,-864,160,-884,160,-884,168" />
+
+<item itemtype="Connector" uid="Connector-337" startpinid="Resistor-33-rPin" endpinid="Node-966-0" pointList="-864,-44,-864,88" />
+
+<item itemtype="Connector" uid="Connector-338" startpinid="Node-966-2" endpinid="BJT-3-collector" pointList="-864,88,-800,88,-800,64" />
+
+<item itemtype="Connector" uid="Connector-339" startpinid="Rail-968-outnod" endpinid="Node-969-1" pointList="-444,-144,-444,-128" />
+
+<item itemtype="Connector" uid="Connector-341" startpinid="Node-969-2" endpinid="Node-70-1" pointList="-444,-128,-492,-128" />
+
+<item itemtype="Connector" uid="Connector-342" startpinid="Rail-970-outnod" endpinid="Node-971-1" pointList="-444,-52,-444,-32" />
+
+<item itemtype="Connector" uid="Connector-343" startpinid="Node-125-2" endpinid="Node-971-0" pointList="-580,-32,-444,-32" />
+
+<item itemtype="Connector" uid="Connector-345" startpinid="Rail-972-outnod" endpinid="Node-973-1" pointList="-444,-284,-444,-272" />
+
+<item itemtype="Connector" uid="Connector-347" startpinid="Node-973-2" endpinid="Resistor-17-rPin" pointList="-444,-272,-700,-272" />
+
+<item itemtype="Connector" uid="Connector-352" startpinid="Battery-975-rPin" endpinid="Node-983-1" pointList="-400,-40,-400,-32" />
+
+<item itemtype="Connector" uid="Connector-353" startpinid="Node-971-2" endpinid="Node-983-0" pointList="-444,-32,-400,-32" />
+
+<item itemtype="Connector" uid="Connector-354" startpinid="Node-983-2" endpinid="Node-135-0" pointList="-400,-32,-300,-32" />
+
+<item itemtype="Connector" uid="Connector-355" startpinid="Resistor-976-lPin" endpinid="Node-984-1" pointList="-352,-120,-352,-128" />
+
+<item itemtype="Connector" uid="Connector-356" startpinid="opAmp-7-powerPos" endpinid="Node-984-0" pointList="20,72,20,-128,-352,-128" />
+
+<item itemtype="Connector" uid="Connector-358" startpinid="Resistor-976-rPin" endpinid="Switch-977-pinP0" pointList="-352,-88,-352,-80" />
+
+<item itemtype="Connector" uid="Connector-359" startpinid="Switch-977-switch0pinN" endpinid="Node-985-1" pointList="-352,-48,-352,72,-460,72" />
+
+<item itemtype="Connector" uid="Connector-360" startpinid="opAmp-5-inputNinv" endpinid="Node-985-0" pointList="-528,72,-460,72" />
+
+<item itemtype="Connector" uid="Connector-361" startpinid="Node-985-2" endpinid="Node-107-0" pointList="-460,72,-460,88" />
+
+<item itemtype="Connector" uid="Connector-368" startpinid="Switch-979-pinP0" endpinid="Node-988-1" pointList="-560,168,-560,144" />
+
+<item itemtype="Connector" uid="Connector-369" startpinid="Resistor-40-lPin" endpinid="Node-988-0" pointList="-352,264,-352,144,-560,144" />
+
+<item itemtype="Connector" uid="Connector-370" startpinid="Node-988-2" endpinid="Node-83-0" pointList="-560,144,-800,144" />
+
+<item itemtype="Connector" uid="Connector-371" startpinid="Switch-979-switch0pinN" endpinid="Battery-980-rPin" pointList="-560,200,-560,216" />
+
+<item itemtype="Connector" uid="Connector-372" startpinid="Battery-980-lPin" endpinid="Ground-981-Gnd" pointList="-560,248,-560,264" />
+
+<item itemtype="Connector" uid="Connector-376" startpinid="Battery-975-lPin" endpinid="Node-989-1" pointList="-400,-72,-400,-128" />
+
+<item itemtype="Connector" uid="Connector-377" startpinid="Node-984-2" endpinid="Node-989-0" pointList="-352,-128,-400,-128" />
+
+<item itemtype="Connector" uid="Connector-378" startpinid="Node-989-2" endpinid="Node-969-0" pointList="-400,-128,-444,-128" />
+
+<item itemtype="Connector" uid="Connector-379" startpinid="Resistor-990-lPin" endpinid="Node-991-1" pointList="-64,8,-80,8" />
+
+<item itemtype="Connector" uid="Connector-380" startpinid="Node-112-2" endpinid="Node-991-0" pointList="-152,44,-80,44,-80,8" />
+
+<item itemtype="Connector" uid="Connector-381" startpinid="Node-991-2" endpinid="Node-973-0" pointList="-80,8,-80,-272,-444,-272" />
+
+<item itemtype="Connector" uid="Connector-382" startpinid="Resistor-990-rPin" endpinid="Node-992-1" pointList="-32,8,-32,-32" />
+
+<item itemtype="Connector" uid="Connector-383" startpinid="Node-130-1" endpinid="Node-992-0" pointList="-152,-32,-32,-32" />
+
+<item itemtype="Connector" uid="Connector-384" startpinid="Node-992-2" endpinid="Node-131-0" pointList="-32,-32,116,-32" />
+
+<triggers>
+<trigger id="1" armed="1" mode="normal" holdoff="0.1" name="heater cut: 555 output high (OFF TIMER)"><cond sig="volt" comp="Lm555-4" pin="ePin2" edge="rise" level="3"/></trigger>
+<trigger id="2" armed="1" mode="normal" holdoff="1" name="R3 over its 3 W rating (peak above 4.3 A = 3 A rms)"><cond sig="curr" comp="Resistor-18" pin="lPin" window="out" low="-4.3" high="4.3"/></trigger>
+<trigger id="3" armed="1" mode="single" name="R3 burnt open (overheat check, 4 x its 3 W rating)"><cond sig="state" comp="Resistor-18" from="any" to="BURNT"/></trigger>
+<trigger id="4" armed="1" mode="normal" holdoff="1" name="T1 over its current rating: collector outside -500 mA ... 500 mA (S9013 IC max)"><cond sig="curr" comp="BJT-3" pin="collector" window="out" low="-0.5" high="0.5"/></trigger>
+<trigger id="5" armed="1" mode="normal" holdoff="0.1" name="T1 conducting: collector current above 20 mA (it pulls the triac's gate down)"><cond sig="curr" comp="BJT-3" pin="collector" edge="rise" level="0.02"/></trigger>
+</triggers>
+
+<scenarios>
+<scenario name="Station on the mains" desc="The station as built: the transformer on CZ1 and the mains on it (WG). The bench gear (PSU1, PSU2 with S_PSU2, the link LINK, R47K with S_PEAK) is drawn greyed: not fitted. The state the circuit is saved in, and the one zd919_scenarios.py starts from." disabled="Battery-975,Resistor-976,Switch-977,Switch-979,Battery-980,Ground-981,Resistor-990">
+  <set comp="Potentiometer-6" prop="Value_Ohm" value="500 Ω"/>
+  <set comp="WaveGen-32" prop="Out" value="true"/>
+  <set comp="WaveGen-32" prop="Running" value="true"/>
+  <set comp="Switch-977" prop="Toggled" value="false"/>
+  <set comp="Switch-979" prop="Toggled" value="false"/>
+</scenario>
+<scenario name="Bench §6.4.2" desc="SPEC §6.4.2, the control chain on the bench supply, no mains: CZ1 unplugged (T and WG greyed: not fitted), PSU1 (9232Q output 1, 9 V) on VCC, VEE linked to COM (LINK). Power on = check 1: the 555's output high, about 7.7 V; the gate node (T1's collector) about 0.1 V. Check 2: close S_PEAK (47 kOhm from VCC to the peak node): within a second the 555's output falls and the gate node rises to about 0.8 V. Check 3: open S_PEAK: after about 6 s the 555's output is high again. Check 4: close S_PSU2 (0.5 V, + on COM, - on the shunt): IC1A's output about +7 V, the 555 released; open it: high again after about 3 s. Or run the script: zd919_scenarios.py, bench." disabled="Transformer-1,WaveGen-32">
+  <set comp="Potentiometer-6" prop="Value_Ohm" value="500 Ω"/>
+  <set comp="WaveGen-32" prop="Out" value="true"/>
+  <set comp="WaveGen-32" prop="Running" value="true"/>
+  <set comp="Switch-977" prop="Toggled" value="false"/>
+  <set comp="Switch-979" prop="Toggled" value="false"/>
+</scenario>
+</scenarios>
+
+</circuit>
